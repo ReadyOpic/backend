@@ -1,0 +1,104 @@
+package jjs.project.opic.domain;
+
+import jakarta.persistence.*;
+import jjs.project.opic.domain.common.BaseEntity;
+import jjs.project.opic.domain.enums.AnswerStatus;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+@Entity
+@Getter
+@NoArgsConstructor
+public class Answer extends BaseEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @OneToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "question_id", unique = true)
+    private Question question;
+
+    /** 저장소(로컬 디스크 / S3)의 키. 음성 파일 자체는 DB에 넣지 않는다. */
+    @Column(nullable = false)
+    private String audioKey;
+
+    @Column(nullable = false, length = 100)
+    private String contentType;
+
+    @Column(nullable = false)
+    private LocalDateTime recordedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private AnswerStatus status;
+
+    @Column(columnDefinition = "TEXT")
+    private String transcript;
+
+    @Column(columnDefinition = "TEXT")
+    private String grammarFeedback;
+
+    /** 발음, 톤, 속도, 유창성 피드백 */
+    @Column(columnDefinition = "TEXT")
+    private String deliveryFeedback;
+
+    /** 초보자 모드: 어디서 끊어 읽고 쉬어야 자연스러운지에 대한 피드백 */
+    @Column(columnDefinition = "TEXT")
+    private String pauseFeedback;
+
+    /** 내 답변을 다듬은 모범 답안 */
+    @Column(columnDefinition = "TEXT")
+    private String improvedAnswer;
+
+    private Integer score;
+
+    @Column(length = 500)
+    private String errorMessage;
+
+    public static Answer record(Question question, String audioKey, String contentType) {
+        Answer answer = new Answer();
+        answer.question = question;
+        answer.replaceAudio(audioKey, contentType);
+        return answer;
+    }
+
+    /** 같은 문제를 다시 녹음했을 때: 이전 분석 결과는 버린다. */
+    public void replaceAudio(String audioKey, String contentType) {
+        this.audioKey = audioKey;
+        this.contentType = contentType;
+        this.recordedAt = LocalDateTime.now();
+        this.status = AnswerStatus.UPLOADED;
+        this.transcript = null;
+        this.grammarFeedback = null;
+        this.deliveryFeedback = null;
+        this.pauseFeedback = null;
+        this.improvedAnswer = null;
+        this.score = null;
+        this.errorMessage = null;
+    }
+
+    public void startAnalysis() {
+        this.status = AnswerStatus.ANALYZING;
+    }
+
+    public void applyAnalysis(String transcript, String grammarFeedback, String deliveryFeedback,
+                              String pauseFeedback, String improvedAnswer, Integer score) {
+        this.transcript = transcript;
+        this.grammarFeedback = grammarFeedback;
+        this.deliveryFeedback = deliveryFeedback;
+        this.pauseFeedback = pauseFeedback;
+        this.improvedAnswer = improvedAnswer;
+        this.score = score;
+        this.errorMessage = null;
+        this.status = AnswerStatus.DONE;
+    }
+
+    public void failAnalysis(String message) {
+        this.errorMessage = message == null ? "unknown error"
+                : message.substring(0, Math.min(message.length(), 500));
+        this.status = AnswerStatus.FAILED;
+    }
+}
