@@ -1,5 +1,6 @@
 package jjs.project.opic.controller;
 
+import jjs.project.opic.domain.enums.ExamTopic;
 import jjs.project.opic.dto.AnswerFeedbackDto;
 import jjs.project.opic.dto.AnswerIdRequest;
 import jjs.project.opic.dto.AnswerUploadResponse;
@@ -7,6 +8,7 @@ import jjs.project.opic.dto.ExamStartRequest;
 import jjs.project.opic.dto.ExamStartResponse;
 import jjs.project.opic.dto.SessionFeedbackResponse;
 import jjs.project.opic.dto.SessionIdRequest;
+import jjs.project.opic.dto.TopicDto;
 import jjs.project.opic.dto.UnfinishedExamResponse;
 import jjs.project.opic.response.ResponseCode;
 import jjs.project.opic.response.ResponseData;
@@ -16,6 +18,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -28,8 +32,16 @@ public class ExamController {
     @PostMapping("/exams")
     public ResponseEntity<ResponseData<ExamStartResponse>> startExam(@RequestBody(required = false) ExamStartRequest examStartRequest) {
         boolean beginnerMode = examStartRequest != null && examStartRequest.isBeginnerMode();
-        ExamStartResponse examStartResponse = examService.startExam(beginnerMode);
+        List<ExamTopic> topics = examStartRequest == null ? null : examStartRequest.getTopics();
+        ExamStartResponse examStartResponse = examService.startExam(beginnerMode, topics);
         return ResponseData.toResponseEntity(ResponseCode.CREATED_EXAM, examStartResponse);
+    }
+
+    /** 시작 화면의 주제 선택지 (주제별 연습 모드) */
+    @GetMapping("/exams/topics")
+    public ResponseEntity<ResponseData<List<TopicDto>>> findTopics() {
+        List<TopicDto> topicDtoList = examService.getTopics();
+        return ResponseData.toResponseEntity(ResponseCode.READ_TOPICS, topicDtoList);
     }
 
     /** 시작 버튼을 누르면 먼저 호출: 중간에 나온 회차가 있으면 이어서 풀 정보를, 없으면 data를 null로 준다 */

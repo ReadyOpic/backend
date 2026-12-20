@@ -7,6 +7,7 @@ import com.google.genai.types.GenerateContentConfig;
 import com.google.genai.types.GenerateContentResponse;
 import com.google.genai.types.Part;
 import jakarta.annotation.PreDestroy;
+import jjs.project.opic.domain.enums.ExamTopic;
 import jjs.project.opic.dto.AnswerAnalysis;
 import jjs.project.opic.dto.GeneratedQuestion;
 import jjs.project.opic.dto.GeneratedQuestionList;
@@ -72,6 +73,26 @@ public class GeminiServiceImpl implements GeminiService {
             - Plain text only, no markdown, no numbering.
             """;
 
+    // 주제 하나만 고른 경우: 10문제 모두 그 주제로만 만듦
+    private static final String TOPIC_QUESTION_ADDON = """
+
+            Topic practice mode: ALL %d questions must be about this one topic: %s.
+            Ignore the "different topic" instructions above. Keep the same order of question types
+            (warm-up about the topic, description, routine, past experience, comparison or change, role-play, advanced issue),
+            but every question, including the role-play and the advanced question, must stay on this topic.
+            Vary the angle of each question so they do not repeat.
+            """;
+
+    // 주제를 여러 개 고른 경우: 실전 구성은 그대로 두고, 주제만 고른 목록 안에서 섞어 씀
+    private static final String TOPICS_QUESTION_ADDON = """
+
+            Topic practice mode: the learner selected only these topics: %s.
+            Every question (2-10, including the role-play and the advanced question) must be about one of these topics only.
+            Spread the questions over the selected topics as evenly as possible, and keep the pattern
+            (description, routine, past experience, comparison or change over time) within each topic.
+            Vary the angle of each question so they do not repeat.
+            """;
+
     private static final Map<String, Object> QUESTIONS_SCHEMA = Map.of(
             "type", "object",
             "properties", Map.of(
@@ -102,8 +123,9 @@ public class GeminiServiceImpl implements GeminiService {
     // OPIc 문제 생성
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @Override
-    public List<GeneratedQuestion> generateQuestions(int count, boolean beginnerMode) {
+    public List<GeneratedQuestion> generateQuestions(int count, boolean beginnerMode, List<ExamTopic> topics) {
         String prompt = QUESTION_PROMPT.formatted(count, System.nanoTime())
+                + topicAddon(count, topics)
                 + (beginnerMode ? BEGINNER_QUESTION_ADDON : "");
         GeneratedQuestionList result = callJson(Content.fromParts(Part.fromText(prompt)),
                 beginnerMode ? BEGINNER_QUESTIONS_SCHEMA : QUESTIONS_SCHEMA, GeneratedQuestionList.class);
@@ -115,6 +137,17 @@ public class GeminiServiceImpl implements GeminiService {
             throw new GeminiException("Gemini가 예시 답안을 모두 만들지 못했습니다.", null);
         }
         return result.getQuestions().subList(0, count);
+    }
+
+    private static String topicAddon(int count, List<ExamTopic> topics) {
+        if (topics == null || topics.isEmpty()) {
+            return "";
+        }
+        List<String> prompts = topics.stream().distinct().map(ExamTopic::getPrompt).toList();
+        if (prompts.size() == 1) {
+            return TOPIC_QUESTION_ADDON.formatted(count, prompts.getFirst());
+        }
+        return TOPICS_QUESTION_ADDON.formatted(String.join("; ", prompts));
     }
 
     // ========== 답변 분석 ========== //

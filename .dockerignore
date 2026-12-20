@@ -1,0 +1,10 @@
+.git
+.gradle
+.idea
+build
+out
+uploads
+secrets.properties
+.env
+frontend/node_modules
+frontend/dist

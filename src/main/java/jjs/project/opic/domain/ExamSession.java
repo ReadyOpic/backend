@@ -2,13 +2,16 @@ package jjs.project.opic.domain;
 
 import jakarta.persistence.*;
 import jjs.project.opic.domain.common.BaseEntity;
+import jjs.project.opic.domain.enums.ExamTopic;
 import jjs.project.opic.domain.enums.SessionStatus;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Entity
 @Getter
@@ -41,6 +44,10 @@ public class ExamSession extends BaseEntity {
     @Column(nullable = false)
     private boolean beginnerMode;
 
+    /** 주제별 연습 모드로 고른 주제들 (ExamTopic 이름을 쉼표로 이은 값). 전체/랜덤으로 시작했으면 null */
+    @Column(length = 400)
+    private String topics;
+
     @Column(length = 10)
     private String estimatedLevel;
 
@@ -52,10 +59,17 @@ public class ExamSession extends BaseEntity {
     private List<Question> questions = new ArrayList<>();
 
     public static ExamSession start(User user, boolean beginnerMode) {
+        return start(user, beginnerMode, null);
+    }
+
+    public static ExamSession start(User user, boolean beginnerMode, List<ExamTopic> topics) {
         ExamSession session = new ExamSession();
         session.user = user;
         session.status = SessionStatus.IN_PROGRESS;
         session.beginnerMode = beginnerMode;
+        if (topics != null && !topics.isEmpty()) {
+            session.topics = topics.stream().distinct().map(ExamTopic::name).collect(Collectors.joining(","));
+        }
         return session;
     }
 
@@ -69,6 +83,16 @@ public class ExamSession extends BaseEntity {
         this.overallFeedback = overallFeedback;
         this.completedAt = LocalDateTime.now();
         this.status = SessionStatus.COMPLETED;
+    }
+
+    /** 화면에 보일 주제 이름 (전체/랜덤이면 null) */
+    public String getTopicLabel() {
+        if (topics == null) {
+            return null;
+        }
+        return Arrays.stream(topics.split(","))
+                .map(name -> ExamTopic.valueOf(name).getLabel())
+                .collect(Collectors.joining(", "));
     }
 
     public boolean isCompleted() {

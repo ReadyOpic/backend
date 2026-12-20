@@ -1,0 +1,59 @@
+# EC2 한 대에 MySQL + 백엔드 + Nginx(프론트)를 띄운다. 값은 같은 폴더의 .env에서 읽는다(커밋 금지).
+# 로컬 개발에는 쓰지 않는다(로컬은 README의 실행 방법 그대로).
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: opic
+      MYSQL_USER: ${DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      TZ: Asia/Seoul
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      retries: 10
+
+  backend:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:mysql://mysql:3306/opic?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+      STORAGE_PATH: /data/uploads
+      FRONTEND_URL: https://${FRONTEND_DOMAIN}
+      CORS_ORIGINS: https://${FRONTEND_DOMAIN}
+      GOOGLE_REDIRECT_URI: https://${API_DOMAIN}/login/oauth2/code/google
+      TZ: Asia/Seoul
+    volumes:
+      - audio-data:/data/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  nginx:
+    build:
+      context: .
+      dockerfile: deploy/nginx/Dockerfile
+      args:
+        VITE_API_BASE: https://${API_DOMAIN}
+    restart: unless-stopped
+    environment:
+      FRONTEND_DOMAIN: ${FRONTEND_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/certbot:/var/www/certbot
+    depends_on:
+      - backend
+
+volumes:
+  mysql-data:
+  audio-data:

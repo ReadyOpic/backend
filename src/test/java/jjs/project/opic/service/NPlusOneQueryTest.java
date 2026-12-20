@@ -51,7 +51,7 @@ class NPlusOneQueryTest {
     @BeforeEach
     void setUp() {
         TestLogin.loginAsNewUser(userRepository);
-        when(geminiService.generateQuestions(10, false)).thenReturn(IntStream.rangeClosed(1, 10)
+        when(geminiService.generateQuestions(10, false, null)).thenReturn(IntStream.rangeClosed(1, 10)
                 .mapToObj(i -> new GeneratedQuestion("묘사", "Question " + i))
                 .toList());
         when(geminiService.analyzeAnswer(anyString(), any(), any(), anyString()))
@@ -83,7 +83,7 @@ class NPlusOneQueryTest {
 
     @Test
     void 답변_하나_피드백_조회는_SQL_1번() throws InterruptedException {
-        ExamStartResponse started = examService.startExam(false);
+        ExamStartResponse started = examService.startExam(false, null);
         AnswerUploadResponse uploaded = examService.submitAnswer(started.getSessionId(),
                 started.getQuestions().getFirst().getQuestionId(), wav());
         waitForAnalyses(started.getSessionId());
@@ -107,7 +107,7 @@ class NPlusOneQueryTest {
     @Test
     void 새로하기_삭제는_회차_수가_늘어도_조회_SQL이_늘지_않는다() throws InterruptedException {
         for (int i = 0; i < 3; i++) {
-            ExamStartResponse s = examService.startExam(false);
+            ExamStartResponse s = examService.startExam(false, null);
             examService.submitAnswer(s.getSessionId(), s.getQuestions().getFirst().getQuestionId(), wav());
             waitForAnalyses(s.getSessionId());
         }
@@ -125,7 +125,7 @@ class NPlusOneQueryTest {
     @Test
     void 마이페이지_목록은_회차_수와_상관없이_SQL_1번() throws InterruptedException {
         for (int i = 0; i < 3; i++) {
-            ExamStartResponse s = examService.startExam(false);
+            ExamStartResponse s = examService.startExam(false, null);
             examService.submitAnswer(s.getSessionId(), s.getQuestions().getFirst().getQuestionId(), wav());
             examService.completeExam(s.getSessionId());
         }
@@ -149,7 +149,7 @@ class NPlusOneQueryTest {
     }
 
     private ExamStartResponse startAndAnswerAll() throws InterruptedException {
-        ExamStartResponse started = examService.startExam(false);
+        ExamStartResponse started = examService.startExam(false, null);
         for (QuestionDto q : started.getQuestions()) {
             examService.submitAnswer(started.getSessionId(), q.getQuestionId(), wav());
         }

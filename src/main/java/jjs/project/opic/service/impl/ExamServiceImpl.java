@@ -2,6 +2,7 @@ package jjs.project.opic.service.impl;
 
 import jjs.project.opic.domain.Answer;
 import jjs.project.opic.domain.enums.AnswerStatus;
+import jjs.project.opic.domain.enums.ExamTopic;
 import jjs.project.opic.domain.enums.SessionStatus;
 import jjs.project.opic.domain.ExamSession;
 import jjs.project.opic.domain.Question;
@@ -13,6 +14,7 @@ import jjs.project.opic.dto.GeneratedQuestion;
 import jjs.project.opic.dto.OverallFeedback;
 import jjs.project.opic.dto.QuestionDto;
 import jjs.project.opic.dto.SessionFeedbackResponse;
+import jjs.project.opic.dto.TopicDto;
 import jjs.project.opic.dto.UnfinishedExamResponse;
 import jjs.project.opic.exception.BadRequestException;
 import jjs.project.opic.exception.NotFoundException;
@@ -71,11 +73,11 @@ public class ExamServiceImpl implements ExamService {
     // 시험 시작: Gemini로 문제 10개를 만들고 새 회차로 저장
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @Override
-    public ExamStartResponse startExam(boolean beginnerMode) {
+    public ExamStartResponse startExam(boolean beginnerMode, List<ExamTopic> topics) {
         User user = userService.findLoginUser();  // Gemini 호출 전에 로그인 사용자부터 확인
-        List<GeneratedQuestion> generated = geminiService.generateQuestions(QUESTION_COUNT, beginnerMode);
+        List<GeneratedQuestion> generated = geminiService.generateQuestions(QUESTION_COUNT, beginnerMode, topics);
 
-        ExamSession session = ExamSession.start(user, beginnerMode);
+        ExamSession session = ExamSession.start(user, beginnerMode, topics);
         for (int i = 0; i < generated.size(); i++) {
             GeneratedQuestion q = generated.get(i);
             session.addQuestion(i + 1, q.getType(), q.getContent(),
@@ -84,7 +86,14 @@ public class ExamServiceImpl implements ExamService {
         sessionRepository.save(session);
 
         List<QuestionDto> questions = session.getQuestions().stream().map(QuestionDto::from).toList();
-        return new ExamStartResponse(session.getId(), session.isBeginnerMode(), questions);
+        return new ExamStartResponse(session.getId(), session.isBeginnerMode(), session.getTopicLabel(), questions);
+    }
+
+    // 주제별 연습 모드에서 고를 수 있는 주제 목록
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Override
+    public List<TopicDto> getTopics() {
+        return ExamTopic.selectable().stream().map(TopicDto::from).toList();
     }
 
     // 답변 녹음 업로드: 파일 저장 후 백그라운드 분석 시작
@@ -206,7 +215,7 @@ public class ExamServiceImpl implements ExamService {
                 .max()
                 .orElse(0);  // orderNo는 1부터라서 "마지막 답변 번호"가 곧 다음 문제의 0부터 센 위치
         List<QuestionDto> questions = session.getQuestions().stream().map(QuestionDto::from).toList();
-        return new UnfinishedExamResponse(session.getId(), session.isBeginnerMode(), questions,
+        return new UnfinishedExamResponse(session.getId(), session.isBeginnerMode(), session.getTopicLabel(), questions,
                 answers.size(), startIndex);
     }
 

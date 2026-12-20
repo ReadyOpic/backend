@@ -53,7 +53,7 @@ class ExamControllerTest {
 
     @Test
     void 시작_초보자모드_요청을_서비스에_넘기고_201로_감싼다() throws Exception {
-        when(examService.startExam(true)).thenReturn(new ExamStartResponse(1L, true,
+        when(examService.startExam(true, null)).thenReturn(new ExamStartResponse(1L, true,
                 List.of(new QuestionDto(11L, 1, "묘사", "Q1", "I like it / and I go."))));
 
         mockMvc.perform(post("/exams").contentType(MediaType.APPLICATION_JSON).content("{\"beginnerMode\":true}"))
@@ -68,17 +68,17 @@ class ExamControllerTest {
 
     @Test
     void 시작_body가_없으면_일반모드() throws Exception {
-        when(examService.startExam(false)).thenReturn(new ExamStartResponse(2L, false, List.of()));
+        when(examService.startExam(false, null)).thenReturn(new ExamStartResponse(2L, false, List.of()));
 
         mockMvc.perform(post("/exams"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.beginnerMode").value(false));
-        verify(examService).startExam(false);
+        verify(examService).startExam(false, null);
     }
 
     @Test
     void 시작_Gemini_실패는_502() throws Exception {
-        when(examService.startExam(false)).thenThrow(new GeminiException("Gemini 호출 실패 (429): quota", null));
+        when(examService.startExam(false, null)).thenThrow(new GeminiException("Gemini 호출 실패 (429): quota", null));
 
         mockMvc.perform(post("/exams"))
                 .andExpect(status().isBadGateway())

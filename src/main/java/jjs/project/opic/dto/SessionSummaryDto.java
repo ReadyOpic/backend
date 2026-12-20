@@ -14,6 +14,8 @@ public class SessionSummaryDto {
     private final LocalDateTime startedAt;
     private final LocalDateTime completedAt;
     private final boolean beginnerMode;
+    /** 주제별 연습 모드로 고른 주제의 이름 (전체/랜덤이면 null) */
+    private final String topic;
     private final String estimatedLevel;
 
     @Builder
@@ -23,12 +25,14 @@ public class SessionSummaryDto {
             LocalDateTime startedAt,
             LocalDateTime completedAt,
             boolean beginnerMode,
+            String topic,
             String estimatedLevel) {
         this.sessionId = sessionId;
         this.roundNo = roundNo;
         this.startedAt = startedAt;
         this.completedAt = completedAt;
         this.beginnerMode = beginnerMode;
+        this.topic = topic;
         this.estimatedLevel = estimatedLevel;
     }
 }

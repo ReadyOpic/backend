@@ -58,7 +58,7 @@ class ExamServiceEdgeCaseTest {
     void setUp() {
         TestLogin.loginAsNewUser(userRepository); // 테스트마다 새 회원으로 로그인
         // Gemini가 일반 모드에도 예시 답안을 실수로 넣어 보내는 상황까지 같이 본다.
-        when(geminiService.generateQuestions(eq(10), anyBoolean())).thenReturn(IntStream.rangeClosed(1, 10)
+        when(geminiService.generateQuestions(eq(10), anyBoolean(), any())).thenReturn(IntStream.rangeClosed(1, 10)
                 .mapToObj(i -> new GeneratedQuestion("묘사", "Question " + i, SAMPLE))
                 .toList());
         when(geminiService.analyzeAnswer(anyString(), any(), any(), anyString()))
@@ -73,7 +73,7 @@ class ExamServiceEdgeCaseTest {
 
     @Test
     void 일반_모드는_Gemini가_예시_답안을_보내도_저장하지_않는다() {
-        ExamStartResponse started = examService.startExam(false);
+        ExamStartResponse started = examService.startExam(false, null);
 
         assertThat(started.getQuestions()).allSatisfy(q -> assertThat(q.getSampleAnswer()).isNull());
         assertThat(examService.getFeedback(started.getSessionId()).getAnswers())
@@ -82,10 +82,10 @@ class ExamServiceEdgeCaseTest {
 
     @Test
     void 문제_생성이_실패하면_회차를_만들지_않는다() {
-        when(geminiService.generateQuestions(10, false)).thenThrow(new GeminiException("Gemini 호출 실패", null));
+        when(geminiService.generateQuestions(10, false, null)).thenThrow(new GeminiException("Gemini 호출 실패", null));
         int before = historyService.getHistory().size();
 
-        assertThatThrownBy(() -> examService.startExam(false)).isInstanceOf(GeminiException.class);
+        assertThatThrownBy(() -> examService.startExam(false, null)).isInstanceOf(GeminiException.class);
         assertThat(historyService.getHistory()).hasSize(before);
     }
 
@@ -97,8 +97,8 @@ class ExamServiceEdgeCaseTest {
 
     @Test
     void 다른_회차의_문제_id로_업로드하면_NotFound() {
-        ExamStartResponse a = examService.startExam(false);
-        ExamStartResponse b = examService.startExam(false);
+        ExamStartResponse a = examService.startExam(false, null);
+        ExamStartResponse b = examService.startExam(false, null);
 
         assertThatThrownBy(() -> examService.submitAnswer(a.getSessionId(),
                 b.getQuestions().getFirst().getQuestionId(), wav()))
@@ -107,7 +107,7 @@ class ExamServiceEdgeCaseTest {
 
     @Test
     void 빈_녹음은_BadRequest() {
-        ExamStartResponse started = examService.startExam(false);
+        ExamStartResponse started = examService.startExam(false, null);
         MockMultipartFile empty = new MockMultipartFile("audio", "a.wav", "audio/wav", new byte[0]);
 
         assertThatThrownBy(() -> examService.submitAnswer(started.getSessionId(),
@@ -117,7 +117,7 @@ class ExamServiceEdgeCaseTest {
 
     @Test
     void codecs가_붙은_webm도_받고_타입은_정리해서_저장한다() {
-        ExamStartResponse started = examService.startExam(false);
+        ExamStartResponse started = examService.startExam(false, null);
         MockMultipartFile webm = new MockMultipartFile("audio", "a.webm", "Audio/WebM; codecs=opus", new byte[]{1, 2});
 
         examService.submitAnswer(started.getSessionId(), started.getQuestions().getFirst().getQuestionId(), webm);
@@ -130,7 +130,7 @@ class ExamServiceEdgeCaseTest {
 
     @Test
     void 답변_없이_끝내면_BadRequest이고_회차는_끝나지_않는다() {
-        ExamStartResponse started = examService.startExam(false);
+        ExamStartResponse started = examService.startExam(false, null);
 
         assertThatThrownBy(() -> examService.completeExam(started.getSessionId()))
                 .isInstanceOf(BadRequestException.class);
@@ -145,7 +145,7 @@ class ExamServiceEdgeCaseTest {
 
     @Test
     void 두_번_끝내도_종합_피드백은_한_번만_만들고_회차_번호도_같다() {
-        ExamStartResponse started = examService.startExam(false);
+        ExamStartResponse started = examService.startExam(false, null);
         examService.submitAnswer(started.getSessionId(), started.getQuestions().getFirst().getQuestionId(), wav());
 
         SessionFeedbackResponse first = examService.completeExam(started.getSessionId());
@@ -171,7 +171,7 @@ class ExamServiceEdgeCaseTest {
         int count = 5;
         List<Long> sessionIds = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            ExamStartResponse started = examService.startExam(false);
+            ExamStartResponse started = examService.startExam(false, null);
             examService.submitAnswer(started.getSessionId(), started.getQuestions().getFirst().getQuestionId(), wav());
             sessionIds.add(started.getSessionId());
         }
@@ -205,7 +205,7 @@ class ExamServiceEdgeCaseTest {
 
     @Test
     void 재시도도_실패한_답변이_있어도_나머지로_피드백을_만든다() {
-        ExamStartResponse started = examService.startExam(false);
+        ExamStartResponse started = examService.startExam(false, null);
         Long q1 = started.getQuestions().get(0).getQuestionId();
         Long q2 = started.getQuestions().get(1).getQuestionId();
         when(geminiService.analyzeAnswer(eq("Question 2"), any(), any(), anyString()))
@@ -230,7 +230,7 @@ class ExamServiceEdgeCaseTest {
                 .thenReturn(new AnswerAnalysis("I like it and I go there.", null, "발음 좋음", "it 뒤에서 쉬세요", null, 80));
         when(geminiService.summarize(anyString(), eq(true))).thenReturn(new OverallFeedback(null, "연습해요"));
 
-        ExamStartResponse started = examService.startExam(true);
+        ExamStartResponse started = examService.startExam(true, null);
         examService.submitAnswer(started.getSessionId(), started.getQuestions().getFirst().getQuestionId(), wav());
         SessionFeedbackResponse feedback = examService.completeExam(started.getSessionId());
 
@@ -269,7 +269,7 @@ class ExamServiceEdgeCaseTest {
 
     @Test
     void 다른_사람의_진행_중_회차에는_녹음을_올릴_수_없다() {
-        ExamStartResponse started = examService.startExam(false);
+        ExamStartResponse started = examService.startExam(false, null);
 
         TestLogin.loginAsNewUser(userRepository);
 
@@ -282,13 +282,13 @@ class ExamServiceEdgeCaseTest {
     void 로그인하지_않으면_Gemini를_부르지_않고_Unauthorized() {
         TestLogin.logout();
 
-        assertThatThrownBy(() -> examService.startExam(false)).isInstanceOf(UnauthorizedException.class);
+        assertThatThrownBy(() -> examService.startExam(false, null)).isInstanceOf(UnauthorizedException.class);
         assertThatThrownBy(() -> historyService.getHistory()).isInstanceOf(UnauthorizedException.class);
-        verify(geminiService, never()).generateQuestions(anyInt(), anyBoolean());
+        verify(geminiService, never()).generateQuestions(anyInt(), anyBoolean(), any());
     }
 
     private SessionFeedbackResponse finishOne(boolean beginnerMode) {
-        ExamStartResponse started = examService.startExam(beginnerMode);
+        ExamStartResponse started = examService.startExam(beginnerMode, null);
         examService.submitAnswer(started.getSessionId(), started.getQuestions().getFirst().getQuestionId(), wav());
         return examService.completeExam(started.getSessionId());
     }

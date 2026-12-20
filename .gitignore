@@ -43,3 +43,4 @@ secrets.properties
 frontend/
 .env.*
 !.env.example
+docs/

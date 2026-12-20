@@ -14,6 +14,7 @@ public enum ResponseCode {
     READ_FEEDBACK(StatusItem.OK, MessageItem.READ_FEEDBACK),
     READ_ANSWER_FEEDBACK(StatusItem.OK, MessageItem.READ_ANSWER_FEEDBACK),
     READ_UNFINISHED_EXAM(StatusItem.OK, MessageItem.READ_UNFINISHED_EXAM),
+    READ_TOPICS(StatusItem.OK, MessageItem.READ_TOPICS),
     DELETE_UNFINISHED_EXAM(StatusItem.OK, MessageItem.DELETE_UNFINISHED_EXAM),
 
     // History 성공 응답

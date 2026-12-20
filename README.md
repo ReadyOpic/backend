@@ -277,3 +277,38 @@ npm run build                     # dist/ 폴더를 정적 호스팅(S3, Nginx �
 - 화면 주소(`/login/callback`, `/history` 등)로 바로 들어와도 열리게, 없는 경로는 `index.html`을 돌려주도록 호스팅을 설정하세요. Nginx: `try_files $uri /index.html;`
 - 마이크 녹음은 **https**에서만 됩니다(localhost 제외).
 
+
+### AWS EC2 한 대에 올리기 (Docker)
+MySQL, 백엔드, Nginx(프론트 + https)를 `docker-compose.yml` 하나로 띄웁니다. 관련 파일: `Dockerfile`(백엔드), `deploy/nginx/`(프론트 빌드 + Nginx 설정), `deploy/.env.example`.
+주소는 프론트 `opic.example.com`, 백엔드 `api.opic.example.com` 두 개를 씁니다.
+
+1. **EC2 만들기**: Ubuntu 24.04, `t3.small` 이상(빌드에 메모리가 필요), 디스크 20GB. 보안 그룹 인바운드는 22(내 IP만), 80, 443.
+   탄력적 IP를 붙이고, 도메인 DNS에 A 레코드 두 개(`opic`, `api.opic`)를 그 IP로 등록합니다.
+2. **Docker 설치** (EC2 접속 후)
+   ```bash
+   curl -fsSL https://get.docker.com | sudo sh
+   sudo usermod -aG docker $USER && newgrp docker
+   ```
+3. **https 인증서** (80 포트가 비어 있을 때, 처음 한 번)
+   ```bash
+   sudo apt install -y certbot
+   sudo certbot certonly --standalone -d opic.example.com -d api.opic.example.com
+   sudo mkdir -p /var/www/certbot
+   ```
+   갱신: `sudo certbot renew --webroot -w /var/www/certbot --deploy-hook "docker compose -f ~/OPic/docker-compose.yml exec nginx nginx -s reload"` 를 cron에 넣습니다.
+4. **코드와 비밀값**
+   ```bash
+   git clone <저장소 주소> OPic && cd OPic
+   cp deploy/.env.example .env && nano .env   # 도메인, DB 비밀번호, 키들을 채움
+   ```
+   처음에는 `.env`에서 `DDL_AUTO=update` 주석을 풀어 테이블을 만들게 합니다.
+5. **띄우기**
+   ```bash
+   docker compose up -d --build
+   docker compose logs -f backend    # "Started OPicApplication" 이 나오면 성공
+   ```
+   테이블이 생기면 `.env`의 `DDL_AUTO=update`를 다시 주석 처리하고 `docker compose up -d backend`.
+6. **구글 콘솔**: 승인된 리디렉션 URI에 `https://api.opic.example.com/login/oauth2/code/google`, 승인된 JavaScript 원본에 `https://opic.example.com` 추가.
+
+- 업데이트: `git pull && docker compose up -d --build`
+- DB와 녹음 파일은 Docker 볼륨(`mysql-data`, `audio-data`)에 남아서, 컨테이너를 다시 만들어도 지워지지 않습니다. EC2 자체를 지우면 사라지니 EBS 스냅샷으로 백업하세요.

@@ -10,6 +10,7 @@ public class MessageItem {
     public static final String READ_FEEDBACK = "SUCCESS - 회차 피드백 조회 성공";
     public static final String READ_ANSWER_FEEDBACK = "SUCCESS - 문제별 피드백 조회 성공";
     public static final String READ_UNFINISHED_EXAM = "SUCCESS - 끝내지 않은 회차 조회 성공";
+    public static final String READ_TOPICS = "SUCCESS - 연습 주제 목록 조회 성공";
     public static final String DELETE_UNFINISHED_EXAM = "SUCCESS - 끝내지 않은 회차 삭제 성공";
 
     // History

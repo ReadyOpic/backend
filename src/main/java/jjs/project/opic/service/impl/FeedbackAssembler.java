@@ -36,6 +36,7 @@ class FeedbackAssembler {
                 .startedAt(session.getCreatedTime()) // 시작 시간 = 생성 시간
                 .completedAt(session.getCompletedAt())
                 .beginnerMode(session.isBeginnerMode())
+                .topic(session.getTopicLabel())
                 .estimatedLevel(session.getEstimatedLevel())
                 .overallFeedback(session.getOverallFeedback())
                 .answers(answers)

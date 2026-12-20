@@ -13,7 +13,7 @@ class GeminiServiceImplTest {
     void API_키가_없으면_GeminiException() {
         GeminiServiceImpl gemini = new GeminiServiceImpl("", "test-model", JsonMapper.builder().build());
 
-        assertThatThrownBy(() -> gemini.generateQuestions(10, false))
+        assertThatThrownBy(() -> gemini.generateQuestions(10, false, null))
                 .isInstanceOf(GeminiException.class)
                 .hasMessageContaining("GEMINI_API_KEY");
         assertThatThrownBy(() -> gemini.summarize("report", true))

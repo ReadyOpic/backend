@@ -38,6 +38,7 @@ public class HistoryServiceImpl implements HistoryService {
                         .startedAt(s.getCreatedTime()) // 시작 시간 = 생성 시간
                         .completedAt(s.getCompletedAt())
                         .beginnerMode(s.isBeginnerMode())
+                        .topic(s.getTopicLabel())
                         .estimatedLevel(s.getEstimatedLevel())
                         .build())
                 .toList();
