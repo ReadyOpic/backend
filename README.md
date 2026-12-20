@@ -43,6 +43,7 @@ Backend|Security|Database|Deployment|AI
 - Database : MySQL
 - AI : Google Gemini
 ```
+&#8594;&nbsp;&nbsp;***BE Version***&nbsp;:&nbsp;&nbsp;Java 25, Spring Boot 4.2.0
 ### Structure
 ```
 ## Backend ##
@@ -50,13 +51,15 @@ Backend|Security|Database|Deployment|AI
   ├─ domain        : 엔티티
   │  ├─ common     : BaseEntity
   │  └─ enums      
-  ├─ dto/           
+  ├─ dto           
   ├─ exception     : 예외와 Exception 핸들러
   ├─ repository    
   ├─ response      : 공통 응답
   ├─ security
   │  ├─ jwt        : 토큰처
+  |  |   └── handler
   │  └─ oauth2     : 구글 로그인
+  |      └── handler
   ├─ util          
   └─ service       
      └─ impl       
