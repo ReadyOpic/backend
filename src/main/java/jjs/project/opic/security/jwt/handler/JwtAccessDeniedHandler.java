@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 
-/** 로그인은 했지만 권한이 없는 API를 부르면 403 */
+// 로그인은 했지만 권한이 없는 API를 부르면 403
 @Component
 @RequiredArgsConstructor
 public class JwtAccessDeniedHandler implements AccessDeniedHandler {

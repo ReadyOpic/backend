@@ -9,7 +9,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** 소셜 로그인한 사용자. (user는 H2 예약어라 테이블 이름은 users) */
+// 소셜 로그인한 사용자.
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "users", uniqueConstraints = {
@@ -34,7 +34,7 @@ public class User extends BaseEntity {
     @Column(name = "social_type", nullable = false, length = 20)
     private SocialType socialType;
 
-    /** 소셜 제공자가 주는 고유 id (구글은 sub) */
+    // 소셜 제공자가 주는 고유 id (구글은 sub)
     @Column(name = "social_id", nullable = false)
     private String socialId;
 
@@ -58,7 +58,7 @@ public class User extends BaseEntity {
     }
 
 
-    /** 다시 로그인할 때 바뀐 프로필(이름, 사진, 이메일)을 반영한다. */
+    // 다시 로그인할 때 바뀐 프로필(이름, 사진, 이메일)을 반영
     public void updateProfile(String email, String nickname, String imageUrl) {
         this.email = email;
         this.nickname = nickname;

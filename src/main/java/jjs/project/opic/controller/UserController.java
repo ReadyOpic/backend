@@ -1,6 +1,6 @@
 package jjs.project.opic.controller;
 
-import jjs.project.opic.dto.UserResponse;
+import jjs.project.opic.dto.UserDto;
 import jjs.project.opic.response.ResponseCode;
 import jjs.project.opic.response.ResponseData;
 import jjs.project.opic.service.UserService;
@@ -16,10 +16,10 @@ public class UserController {
     private final UserService userService;
 
 
-    /** 로그인한 사용자 정보 (이름, 사진) [JWT O] */
+    // 로그인한 사용자 정보 (이름, 사진) [JWT O]
     @GetMapping("/users")
-    public ResponseEntity<ResponseData<UserResponse>> findMyInfo() {
-        UserResponse userResponse = userService.getMyInfo();
+    public ResponseEntity<ResponseData<UserDto.Response>> findMyInfo() {
+        UserDto.Response userResponse = userService.getMyInfo();
         return ResponseData.toResponseEntity(ResponseCode.READ_USER, userResponse);
     }
 }

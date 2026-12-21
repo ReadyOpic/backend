@@ -13,7 +13,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
-/** 요청 헤더의 JWT(Authorization: Bearer ...)를 읽어 로그인 사용자를 SecurityContext에 넣는다. */
+// 요청 헤더의 JWT(Authorization: Bearer ...)를 읽어 로그인 사용자를 SecurityContext에 넣는다.
 @RequiredArgsConstructor
 public class JwtFilter extends OncePerRequestFilter {
 
@@ -40,7 +40,7 @@ public class JwtFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    /** 재발급 요청에는 만료된 토큰이 붙어 있을 수 있으니 검사하지 않는다. */
+    // 재발급 요청에는 만료된 토큰이 붙어 있을 수 있으니 검사하지 않는다.
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         return "/reissue".equals(request.getRequestURI().substring(request.getContextPath().length()));

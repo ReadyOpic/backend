@@ -1,8 +1,7 @@
 package jjs.project.opic.controller;
 
-import jjs.project.opic.dto.AudioFileDto;
-import jjs.project.opic.dto.SessionFeedbackResponse;
-import jjs.project.opic.dto.SessionSummaryDto;
+import jjs.project.opic.dto.AnswerDto;
+import jjs.project.opic.dto.ExamDto;
 import jjs.project.opic.exception.NotFoundException;
 import jjs.project.opic.service.HistoryService;
 import jjs.project.opic.security.oauth2.CustomOAuth2UserService;
@@ -29,7 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** 마이페이지 · 듣기 API */
+// 마이페이지 · 듣기 API
 @WebMvcTest({HistoryController.class, AudioController.class})
 @MockitoBean(types = {JpaMetamodelMappingContext.class, // OPicApplication의 @EnableJpaAuditing 때문에 필요
         CustomOAuth2UserService.class, OAuth2LoginSuccessHandler.class, OAuth2LoginFailureHandler.class})
@@ -43,8 +42,8 @@ class HistoryControllerTest {
     @Test
     void 회차_목록() throws Exception {
         when(historyService.getHistory()).thenReturn(List.of(
-                SessionSummaryDto.builder().sessionId(2L).roundNo(2).beginnerMode(true).build(),
-                SessionSummaryDto.builder().sessionId(1L).roundNo(1).estimatedLevel("IM1").build()));
+                ExamDto.SummaryResponse.builder().examId(2L).roundNumber(2).beginnerMode(true).build(),
+                ExamDto.SummaryResponse.builder().examId(1L).roundNumber(1).estimatedLevel("IM1").build()));
 
         mockMvc.perform(get("/history"))
                 .andExpect(status().isOk())
@@ -56,13 +55,13 @@ class HistoryControllerTest {
 
     @Test
     void 회차_상세() throws Exception {
-        when(historyService.getSessionDetail(3L)).thenReturn(SessionFeedbackResponse.builder()
-                .sessionId(3L).roundNo(1).answers(List.of()).build());
+        when(historyService.getExamDetail(3L)).thenReturn(ExamDto.FeedbackResponse.builder()
+                .examId(3L).roundNumber(1).answers(List.of()).build());
 
         mockMvc.perform(get("/history/3"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("READ_SESSION"))
-                .andExpect(jsonPath("$.data.sessionId").value(3));
+                .andExpect(jsonPath("$.code").value("READ_EXAM"))
+                .andExpect(jsonPath("$.data.examId").value(3));
     }
 
     @Test
@@ -75,7 +74,7 @@ class HistoryControllerTest {
 
     @Test
     void 회차_상세_없으면_404() throws Exception {
-        when(historyService.getSessionDetail(9L)).thenThrow(new NotFoundException("회차가 없습니다: 9"));
+        when(historyService.getExamDetail(9L)).thenThrow(new NotFoundException("회차가 없습니다: 9"));
 
         mockMvc.perform(get("/history/9"))
                 .andExpect(status().isNotFound())
@@ -85,7 +84,7 @@ class HistoryControllerTest {
     @Test
     void 듣기는_ResponseData로_감싸지_않고_오디오를_그대로_보낸다() throws Exception {
         byte[] wav = {82, 73, 70, 70};
-        when(historyService.getAudio(5L)).thenReturn(new AudioFileDto(new ByteArrayResource(wav), "audio/wav"));
+        when(historyService.getAudio(5L)).thenReturn(new AnswerDto.AudioFile(new ByteArrayResource(wav), "audio/wav"));
 
         mockMvc.perform(get("/audio/5"))
                 .andExpect(status().isOk())

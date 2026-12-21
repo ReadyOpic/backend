@@ -10,7 +10,7 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.LocalDateTime;
 
-/** 모든 엔티티에 생성 시간, 수정 시간을 자동으로 기록한다. (OPicApplication의 @EnableJpaAuditing 필요) */
+// 모든 엔티티에 생성 시간, 수정 시간을 자동으로 기록한다. (OPicApplication의 @EnableJpaAuditing 필요)
 @Getter
 @MappedSuperclass
 @EntityListeners(AuditingEntityListener.class)

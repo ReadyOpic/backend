@@ -2,7 +2,7 @@ package jjs.project.opic.security.oauth2.userinfo;
 
 import java.util.Map;
 
-/** 소셜 제공자마다 다른 사용자 정보 JSON에서 필요한 값만 꺼낸다. */
+// 소셜 제공자마다 다른 사용자 정보 JSON에서 필요한 값만 꺼낸다.
 public abstract class OAuth2UserInfo {
 
     protected Map<String, Object> attributes;

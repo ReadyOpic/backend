@@ -1,10 +1,10 @@
 package jjs.project.opic.service.impl;
 
 import jjs.project.opic.domain.Answer;
-import jjs.project.opic.domain.ExamSession;
+import jjs.project.opic.domain.Exam;
 import jjs.project.opic.domain.Question;
-import jjs.project.opic.dto.AnswerFeedbackDto;
-import jjs.project.opic.dto.SessionFeedbackResponse;
+import jjs.project.opic.dto.AnswerDto;
+import jjs.project.opic.dto.ExamDto;
 import jjs.project.opic.repository.AnswerRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -22,37 +22,37 @@ class FeedbackAssembler {
 
     private final AnswerRepository answerRepository;
 
-    SessionFeedbackResponse assemble(ExamSession session) {
-        Map<Long, Answer> answersByQuestion = answerRepository.findAllBySessionId(session.getId()).stream()
+    ExamDto.FeedbackResponse assemble(Exam exam) {
+        Map<Long, Answer> answersByQuestion = answerRepository.findAllByExamId(exam.getId()).stream()
                 .collect(Collectors.toMap(a -> a.getQuestion().getId(), Function.identity()));
 
-        List<AnswerFeedbackDto> answers = session.getQuestions().stream()
+        List<AnswerDto.FeedbackResponse> answers = exam.getQuestions().stream()
                 .map(q -> toDto(q, answersByQuestion.get(q.getId())))
                 .toList();
 
-        return SessionFeedbackResponse.builder()
-                .sessionId(session.getId())
-                .roundNo(session.getRoundNo())
-                .startedAt(session.getCreatedTime()) // 시작 시간 = 생성 시간
-                .completedAt(session.getCompletedAt())
-                .beginnerMode(session.isBeginnerMode())
-                .topic(session.getTopicLabel())
-                .estimatedLevel(session.getEstimatedLevel())
-                .overallFeedback(session.getOverallFeedback())
+        return ExamDto.FeedbackResponse.builder()
+                .examId(exam.getId())
+                .roundNumber(exam.getRoundNumber())
+                .startedTime(exam.getCreatedTime()) // 시작 시간 = 생성 시간
+                .completedTime(exam.getCompletedTime())
+                .beginnerMode(exam.isBeginnerMode())
+                .topic(exam.getTopicLabel())
+                .estimatedLevel(exam.getEstimatedLevel())
+                .overallFeedback(exam.getOverallFeedback())
                 .answers(answers)
                 .build();
     }
 
     // 답변 1개 -> 문제별 피드백 DTO (시험 중 "문제마다 피드백"용)
-    AnswerFeedbackDto assemble(Answer answer) {
+    AnswerDto.FeedbackResponse assemble(Answer answer) {
         return toDto(answer.getQuestion(), answer);
     }
 
     // 문제 + 답변 -> 문제별 피드백 DTO
-    private AnswerFeedbackDto toDto(Question q, Answer a) {
-        AnswerFeedbackDto.AnswerFeedbackDtoBuilder builder = AnswerFeedbackDto.builder()
+    private AnswerDto.FeedbackResponse toDto(Question q, Answer a) {
+        AnswerDto.FeedbackResponse.FeedbackResponseBuilder builder = AnswerDto.FeedbackResponse.builder()
                 .questionId(q.getId())
-                .orderNo(q.getOrderNo())
+                .orderNumber(q.getOrderNumber())
                 .questionType(q.getType())
                 .question(q.getContent())
                 .sampleAnswer(q.getSampleAnswer());

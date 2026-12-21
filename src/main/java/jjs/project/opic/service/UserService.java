@@ -1,7 +1,7 @@
 package jjs.project.opic.service;
 
 import jjs.project.opic.domain.User;
-import jjs.project.opic.dto.UserResponse;
+import jjs.project.opic.dto.UserDto;
 
 public interface UserService {
 
@@ -9,5 +9,5 @@ public interface UserService {
 
     User findLoginUser();
 
-    UserResponse getMyInfo();
+    UserDto.Response getMyInfo();
 }

@@ -1,6 +1,6 @@
 package jjs.project.opic.response.responseitem;
 
-/** 응답 메시지 모음 */
+// 응답 메시지 모음
 public class MessageItem {
 
     // Exam
@@ -15,7 +15,7 @@ public class MessageItem {
 
     // History
     public static final String READ_HISTORY = "SUCCESS - 회차 목록 조회 성공";
-    public static final String READ_SESSION = "SUCCESS - 회차 상세 조회 성공";
+    public static final String READ_EXAM = "SUCCESS - 회차 상세 조회 성공";
 
     // Auth / User
     public static final String REISSUE_SUCCESS = "SUCCESS - JWT Access Token 재발급 성공";

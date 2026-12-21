@@ -8,7 +8,7 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import java.util.Collection;
 import java.util.Map;
 
-/** 소셜 로그인 결과에 우리 서비스의 userId, 권한을 덧붙인 사용자 객체 */
+// 소셜 로그인 결과에 우리 서비스의 userId, 권한을 덧붙인 사용자 객체
 @Getter
 public class CustomOAuth2User extends DefaultOAuth2User {
 

@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 
-/** 소셜 로그인 실패: 프론트엔드 로그인 페이지로 돌려보낸다. (?error=1이면 화면에 실패 문구를 보여준다) */
+// 소셜 로그인 실패: 프론트엔드 로그인 페이지로 돌려보낸다. (?error=1이면 화면에 실패 문구를 보여준다)
 @Slf4j
 @Component
 public class OAuth2LoginFailureHandler extends SimpleUrlAuthenticationFailureHandler {

@@ -8,10 +8,7 @@ import com.google.genai.types.GenerateContentResponse;
 import com.google.genai.types.Part;
 import jakarta.annotation.PreDestroy;
 import jjs.project.opic.domain.enums.ExamTopic;
-import jjs.project.opic.dto.AnswerAnalysis;
-import jjs.project.opic.dto.GeneratedQuestion;
-import jjs.project.opic.dto.GeneratedQuestionList;
-import jjs.project.opic.dto.OverallFeedback;
+import jjs.project.opic.dto.GeminiDto;
 import jjs.project.opic.exception.GeminiException;
 import jjs.project.opic.service.GeminiService;
 import lombok.extern.slf4j.Slf4j;
@@ -123,20 +120,21 @@ public class GeminiServiceImpl implements GeminiService {
     // OPIc 문제 생성
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @Override
-    public List<GeneratedQuestion> generateQuestions(int count, boolean beginnerMode, List<ExamTopic> topics) {
+    public List<GeminiDto.GeneratedQuestion> generateQuestions(int count, boolean beginnerMode, List<ExamTopic> topics) {
         String prompt = QUESTION_PROMPT.formatted(count, System.nanoTime())
                 + topicAddon(count, topics)
                 + (beginnerMode ? BEGINNER_QUESTION_ADDON : "");
-        GeneratedQuestionList result = callJson(Content.fromParts(Part.fromText(prompt)),
-                beginnerMode ? BEGINNER_QUESTIONS_SCHEMA : QUESTIONS_SCHEMA, GeneratedQuestionList.class);
+        GeminiDto.GeneratedQuestionList result = callJson(Content.fromParts(Part.fromText(prompt)),
+                beginnerMode ? BEGINNER_QUESTIONS_SCHEMA : QUESTIONS_SCHEMA, GeminiDto.GeneratedQuestionList.class);
         if (result.getQuestions() == null || result.getQuestions().size() < count) {
             throw new GeminiException("Gemini가 문제를 충분히 만들지 못했습니다.", null);
         }
-        if (beginnerMode && result.getQuestions().subList(0, count).stream()
+        List<GeminiDto.GeneratedQuestion> questions = result.getQuestions().subList(0, count);
+        if (beginnerMode && questions.stream()
                 .anyMatch(q -> q.getSampleAnswer() == null || q.getSampleAnswer().isBlank())) {
             throw new GeminiException("Gemini가 예시 답안을 모두 만들지 못했습니다.", null);
         }
-        return result.getQuestions().subList(0, count);
+        return questions;
     }
 
     private static String topicAddon(int count, List<ExamTopic> topics) {
@@ -207,13 +205,13 @@ public class GeminiServiceImpl implements GeminiService {
     // 녹음 하나를 듣고 받아쓰기, 피드백, 점수 만들기
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @Override
-    public AnswerAnalysis analyzeAnswer(String question, String sampleAnswer, byte[] audio, String mimeType) {
+    public GeminiDto.AnswerAnalysis analyzeAnswer(String question, String sampleAnswer, byte[] audio, String mimeType) {
         boolean beginner = sampleAnswer != null && !sampleAnswer.isBlank();
         String prompt = beginner
                 ? BEGINNER_ANALYSIS_PROMPT.formatted(question, sampleAnswer)
                 : ANALYSIS_PROMPT.formatted(question);
         Content content = Content.fromParts(Part.fromText(prompt), Part.fromBytes(audio, mimeType));
-        return callJson(content, beginner ? BEGINNER_ANALYSIS_SCHEMA : ANALYSIS_SCHEMA, AnswerAnalysis.class);
+        return callJson(content, beginner ? BEGINNER_ANALYSIS_SCHEMA : ANALYSIS_SCHEMA, GeminiDto.AnswerAnalysis.class);
     }
 
     // ========== 종합 피드백 ========== //
@@ -253,12 +251,12 @@ public class GeminiServiceImpl implements GeminiService {
     // 문제별 결과를 모아 종합 피드백과 예상 등급 만들기
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @Override
-    public OverallFeedback summarize(String answersReport, boolean beginnerMode) {
+    public GeminiDto.OverallFeedback summarize(String answersReport, boolean beginnerMode) {
         String prompt = (beginnerMode ? BEGINNER_SUMMARY_PROMPT : SUMMARY_PROMPT).formatted(answersReport);
-        OverallFeedback result = callJson(Content.fromParts(Part.fromText(prompt)), SUMMARY_SCHEMA,
-                OverallFeedback.class);
+        GeminiDto.OverallFeedback result = callJson(Content.fromParts(Part.fromText(prompt)), SUMMARY_SCHEMA,
+                GeminiDto.OverallFeedback.class);
         if (beginnerMode) {
-            return new OverallFeedback(null, result.getFeedback()); // 초보자 모드는 등급을 매기지 않음
+            return new GeminiDto.OverallFeedback(null, result.getFeedback()); // 초보자 모드는 등급을 매기지 않음
         }
         return result;
     }

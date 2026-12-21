@@ -7,7 +7,7 @@ import jjs.project.opic.controller.AuthController;
 import jjs.project.opic.controller.ExamController;
 import jjs.project.opic.controller.HistoryController;
 import jjs.project.opic.domain.enums.Role;
-import jjs.project.opic.dto.TokenResponse;
+import jjs.project.opic.dto.AuthDto;
 import jjs.project.opic.security.jwt.TokenProvider;
 import jjs.project.opic.security.oauth2.CustomOAuth2UserService;
 import jjs.project.opic.security.oauth2.handler.OAuth2LoginFailureHandler;
@@ -39,7 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** 실제 SecurityConfig + JwtFilter로 로그인 여부에 따른 응답을 확인한다. */
+// 실제 SecurityConfig + JwtFilter로 로그인 여부에 따른 응답을 확인한다.
 @WebMvcTest({ExamController.class, HistoryController.class, AuthController.class})
 @MockitoBean(types = {JpaMetamodelMappingContext.class,
         CustomOAuth2UserService.class, OAuth2LoginSuccessHandler.class, OAuth2LoginFailureHandler.class})
@@ -115,7 +115,7 @@ class SecurityTest {
 
     @Test
     void 재발급은_로그인_없이_부를_수_있다() throws Exception {
-        when(authService.reissue(any())).thenReturn(new TokenResponse("bearer", "new-access", 123L, "refresh"));
+        when(authService.reissue(any())).thenReturn(new AuthDto.TokenResponse("bearer", "new-access", 123L, "refresh"));
 
         mockMvc.perform(post("/reissue")
                         .header("Authorization", "Bearer expired-or-broken") // 만료 토큰이 붙어 와도 막지 않는다
@@ -155,7 +155,7 @@ class SecurityTest {
 
     @Test
     void 로그인_성공_토큰은_userId와_권한을_담는다() {
-        TokenResponse tokens = tokenProvider.generateTokenDto(42L, Role.ROLE_USER);
+        AuthDto.TokenResponse tokens = tokenProvider.generateTokenDto(42L, Role.ROLE_USER);
 
         org.assertj.core.api.Assertions.assertThat(tokenProvider.getAuthentication(tokens.getAccessToken()).getName()).isEqualTo("42");
         org.assertj.core.api.Assertions.assertThat(tokenProvider.validateToken(tokens.getRefreshToken())).isTrue();

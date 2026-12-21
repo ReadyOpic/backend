@@ -10,7 +10,7 @@ public class SecurityUtil {
     private SecurityUtil() {
     }
 
-    /** 현재 로그인한 사용자의 PK(userId)를 JWT 인증 정보에서 꺼낸다. */
+    // 현재 로그인한 사용자의 PK(userId)를 JWT 인증 정보에서 꺼낸다.
     public static Long getCurrentMemberId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 

@@ -1,10 +1,10 @@
 package jjs.project.opic.service.impl;
 
 import jjs.project.opic.domain.Answer;
-import jjs.project.opic.domain.ExamSession;
+import jjs.project.opic.domain.Exam;
 import jjs.project.opic.domain.Question;
 import jjs.project.opic.domain.enums.AnswerStatus;
-import jjs.project.opic.dto.AnswerAnalysis;
+import jjs.project.opic.dto.GeminiDto;
 import jjs.project.opic.exception.GeminiException;
 import jjs.project.opic.exception.NotFoundException;
 import jjs.project.opic.repository.AnswerRepository;
@@ -25,7 +25,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** 답변 1개 분석: 성공, 실패, 분석 도중 다시 녹음된 경우. Spring 없이 mock으로만 돌린다. */
+// 답변 1개 분석: 성공, 실패, 분석 도중 다시 녹음된 경우. Spring 없이 mock으로만 돌린다.
 class AnswerAnalysisServiceImplTest {
 
     AnswerRepository answerRepository = mock(AnswerRepository.class);
@@ -46,7 +46,7 @@ class AnswerAnalysisServiceImplTest {
         Answer latest = Answer.record(q, "a.wav", "audio/wav");
         when(answerRepository.findWithQuestionById(1L)).thenReturn(Optional.of(first), Optional.of(latest));
         when(geminiService.analyzeAnswer("Q", null, new byte[]{1}, "audio/wav"))
-                .thenReturn(new AnswerAnalysis("hi", "g", "d", null, "better", 70));
+                .thenReturn(new GeminiDto.AnswerAnalysis("hi", "g", "d", null, "better", 70));
 
         service.analyze(1L);
 
@@ -63,7 +63,7 @@ class AnswerAnalysisServiceImplTest {
         when(answerRepository.findWithQuestionById(1L)).thenReturn(
                 Optional.of(Answer.record(q, "a.wav", "audio/wav")), Optional.of(Answer.record(q, "a.wav", "audio/wav")));
         when(geminiService.analyzeAnswer(any(), any(), any(), any()))
-                .thenReturn(new AnswerAnalysis("hi", null, "d", "pause", null, 80));
+                .thenReturn(new GeminiDto.AnswerAnalysis("hi", null, "d", "pause", null, 80));
 
         service.analyze(1L);
 
@@ -107,7 +107,7 @@ class AnswerAnalysisServiceImplTest {
         Answer reRecorded = Answer.record(q, "new.wav", "audio/wav");
         when(answerRepository.findWithQuestionById(1L)).thenReturn(Optional.of(old), Optional.of(reRecorded));
         when(geminiService.analyzeAnswer(any(), any(), any(), any()))
-                .thenReturn(new AnswerAnalysis("old", "g", "d", null, "i", 10));
+                .thenReturn(new GeminiDto.AnswerAnalysis("old", "g", "d", null, "i", 10));
 
         service.analyze(1L);
 
@@ -137,8 +137,8 @@ class AnswerAnalysisServiceImplTest {
     }
 
     private static Question question(String sampleAnswer) {
-        ExamSession session = ExamSession.start(null, sampleAnswer != null);
-        session.addQuestion(1, "묘사", "Q", sampleAnswer);
-        return session.getQuestions().getFirst();
+        Exam exam = Exam.start(null, sampleAnswer != null);
+        exam.addQuestion(1, "묘사", "Q", sampleAnswer);
+        return exam.getQuestions().getFirst();
     }
 }

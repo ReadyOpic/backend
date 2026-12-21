@@ -2,8 +2,7 @@ package jjs.project.opic.service.impl;
 
 import io.jsonwebtoken.JwtException;
 import jjs.project.opic.domain.User;
-import jjs.project.opic.dto.ReissueRequest;
-import jjs.project.opic.dto.TokenResponse;
+import jjs.project.opic.dto.AuthDto;
 import jjs.project.opic.security.jwt.TokenProvider;
 import jjs.project.opic.service.AuthService;
 import jjs.project.opic.service.UserService;
@@ -23,7 +22,7 @@ public class AuthServiceImpl implements AuthService {
     // Access Token 재발급 (만료된 Access Token + Refresh Token으로)
     @Transactional(readOnly = true)
     @Override
-    public TokenResponse reissue(ReissueRequest reissueRequest) {
+    public AuthDto.TokenResponse reissue(AuthDto.ReissueRequest reissueRequest) {
         String accessToken = reissueRequest.getAccessToken();
         String refreshToken = reissueRequest.getRefreshToken();
         if (accessToken == null || refreshToken == null) {

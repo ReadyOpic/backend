@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
-/** 모든 API 응답을 감싸는 공통 응답 객체: { status, message, code, timestamp, data } */
+// 모든 API 응답을 감싸는 공통 응답 객체: { status, message, code, timestamp, data }
 @Getter
 public class ResponseData<T> {
 

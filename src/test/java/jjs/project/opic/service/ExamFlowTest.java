@@ -1,5 +1,10 @@
 package jjs.project.opic.service;
 
+import jjs.project.opic.dto.AnswerDto;
+import jjs.project.opic.dto.ExamDto;
+import jjs.project.opic.dto.GeminiDto;
+import jjs.project.opic.dto.QuestionDto;
+
 import jjs.project.opic.domain.User;
 import jjs.project.opic.domain.enums.AnswerStatus;
 import jjs.project.opic.domain.enums.ExamTopic;
@@ -7,7 +12,7 @@ import jjs.project.opic.dto.*;
 import jjs.project.opic.exception.BadRequestException;
 import jjs.project.opic.exception.NotFoundException;
 import jjs.project.opic.repository.AnswerRepository;
-import jjs.project.opic.repository.ExamSessionRepository;
+import jjs.project.opic.repository.ExamRepository;
 import jjs.project.opic.repository.UserRepository;
 import jjs.project.opic.support.TestLogin;
 import jjs.project.opic.util.SecurityUtil;
@@ -33,7 +38,7 @@ class ExamFlowTest {
     @Autowired ExamService examService;
     @Autowired HistoryService historyService;
     @Autowired UserRepository userRepository;
-    @Autowired ExamSessionRepository sessionRepository;
+    @Autowired ExamRepository examRepository;
     @Autowired AnswerRepository answerRepository;
     @Autowired AudioStorageService audioStorageService;
     @MockitoBean GeminiService geminiService;
@@ -42,11 +47,11 @@ class ExamFlowTest {
     void setUp() {
         TestLogin.loginAsNewUser(userRepository); // 테스트마다 새 회원으로 로그인
         when(geminiService.generateQuestions(10, false, null)).thenReturn(IntStream.rangeClosed(1, 10)
-                .mapToObj(i -> new GeneratedQuestion("묘사", "Question " + i))
+                .mapToObj(i -> new GeminiDto.GeneratedQuestion("묘사", "Question " + i))
                 .toList());
         when(geminiService.analyzeAnswer(anyString(), any(), any(), anyString()))
-                .thenReturn(new AnswerAnalysis("I like music.", "문법 좋음", "톤 안정적", null, "I really love music.", 70));
-        when(geminiService.summarize(anyString(), eq(false))).thenReturn(new OverallFeedback("IM2", "전체적으로 좋습니다."));
+                .thenReturn(new GeminiDto.AnswerAnalysis("I like music.", "문법 좋음", "톤 안정적", null, "I really love music.", 70));
+        when(geminiService.summarize(anyString(), eq(false))).thenReturn(new GeminiDto.OverallFeedback("IM2", "전체적으로 좋습니다."));
     }
 
     @AfterEach
@@ -56,63 +61,63 @@ class ExamFlowTest {
 
     @Test
     void fullExamFlow() {
-        ExamStartResponse started = examService.startExam(false, null);
+        ExamDto.StartResponse started = examService.startExam(false, null);
         assertThat(started.getQuestions()).hasSize(10);
-        assertThat(started.getQuestions().getFirst().getOrderNo()).isEqualTo(1);
+        assertThat(started.getQuestions().getFirst().getOrderNumber()).isEqualTo(1);
 
-        for (QuestionDto q : started.getQuestions()) {
-            examService.submitAnswer(started.getSessionId(), q.getQuestionId(), wav());
+        for (QuestionDto.Response q : started.getQuestions()) {
+            examService.submitAnswer(started.getExamId(), q.getQuestionId(), wav());
         }
         // 같은 문제 다시 녹음 -> 덮어쓰기
-        QuestionDto first = started.getQuestions().getFirst();
-        examService.submitAnswer(started.getSessionId(), first.getQuestionId(), wav());
+        QuestionDto.Response first = started.getQuestions().getFirst();
+        examService.submitAnswer(started.getExamId(), first.getQuestionId(), wav());
 
-        SessionFeedbackResponse feedback = examService.completeExam(started.getSessionId());
+        ExamDto.FeedbackResponse feedback = examService.completeExam(started.getExamId());
 
         assertThat(feedback.getEstimatedLevel()).isEqualTo("IM2");
         assertThat(feedback.getOverallFeedback()).isEqualTo("전체적으로 좋습니다.");
-        assertThat(feedback.getRoundNo()).isNotNull();
+        assertThat(feedback.getRoundNumber()).isNotNull();
         assertThat(feedback.getAnswers()).hasSize(10)
                 .allSatisfy(a -> {
                     assertThat(a.getStatus()).isEqualTo(AnswerStatus.DONE);
                     assertThat(a.getTranscript()).isEqualTo("I like music.");
                 });
 
-        List<SessionSummaryDto> history = historyService.getHistory();
-        assertThat(history).extracting(SessionSummaryDto::getSessionId).contains(started.getSessionId());
+        List<ExamDto.SummaryResponse> history = historyService.getHistory();
+        assertThat(history).extracting(ExamDto.SummaryResponse::getExamId).contains(started.getExamId());
 
-        SessionFeedbackResponse detail = historyService.getSessionDetail(started.getSessionId());
-        AudioFileDto audio = historyService.getAudio(detail.getAnswers().getFirst().getAnswerId());
+        ExamDto.FeedbackResponse detail = historyService.getExamDetail(started.getExamId());
+        AnswerDto.AudioFile audio = historyService.getAudio(detail.getAnswers().getFirst().getAnswerId());
         assertThat(audio.getContentType()).isEqualTo("audio/wav");
         assertThat(audio.getResource().exists()).isTrue();
 
         // 완료된 회차에는 더 이상 녹음을 올릴 수 없다
-        assertThatThrownBy(() -> examService.submitAnswer(started.getSessionId(), first.getQuestionId(), wav()))
+        assertThatThrownBy(() -> examService.submitAnswer(started.getExamId(), first.getQuestionId(), wav()))
                 .isInstanceOf(BadRequestException.class);
     }
 
     @Test
     void beginnerModeFlow() {
         when(geminiService.generateQuestions(10, true, null)).thenReturn(IntStream.rangeClosed(1, 10)
-                .mapToObj(i -> new GeneratedQuestion("묘사", "Question " + i, "I like it / and I go there."))
+                .mapToObj(i -> new GeminiDto.GeneratedQuestion("묘사", "Question " + i, "I like it / and I go there."))
                 .toList());
         when(geminiService.analyzeAnswer(anyString(), eq("I like it / and I go there."), any(), anyString()))
-                .thenReturn(new AnswerAnalysis("I like it and I go there.", null, "발음 좋음",
+                .thenReturn(new GeminiDto.AnswerAnalysis("I like it and I go there.", null, "발음 좋음",
                         "'it and'는 it 뒤에서 쉬세요", null, 80));
-        when(geminiService.summarize(anyString(), eq(true))).thenReturn(new OverallFeedback(null, "끊어 읽기를 연습해요."));
+        when(geminiService.summarize(anyString(), eq(true))).thenReturn(new GeminiDto.OverallFeedback(null, "끊어 읽기를 연습해요."));
 
-        ExamStartResponse started = examService.startExam(true, null);
+        ExamDto.StartResponse started = examService.startExam(true, null);
         assertThat(started.isBeginnerMode()).isTrue();
         assertThat(started.getQuestions()).hasSize(10)
                 .allSatisfy(q -> assertThat(q.getSampleAnswer()).isEqualTo("I like it / and I go there."));
 
-        examService.submitAnswer(started.getSessionId(), started.getQuestions().getFirst().getQuestionId(), wav());
-        SessionFeedbackResponse feedback = examService.completeExam(started.getSessionId());
+        examService.submitAnswer(started.getExamId(), started.getQuestions().getFirst().getQuestionId(), wav());
+        ExamDto.FeedbackResponse feedback = examService.completeExam(started.getExamId());
 
         assertThat(feedback.isBeginnerMode()).isTrue();
         assertThat(feedback.getEstimatedLevel()).isNull();
         assertThat(feedback.getOverallFeedback()).isEqualTo("끊어 읽기를 연습해요.");
-        AnswerFeedbackDto first = feedback.getAnswers().getFirst();
+        AnswerDto.FeedbackResponse first = feedback.getAnswers().getFirst();
         assertThat(first.getSampleAnswer()).isEqualTo("I like it / and I go there.");
         assertThat(first.getPauseFeedback()).isEqualTo("'it and'는 it 뒤에서 쉬세요");
         assertThat(first.getGrammarFeedback()).isNull();
@@ -121,30 +126,30 @@ class ExamFlowTest {
     }
 
     @Test
-    void topicModeKeepsTopicOnSessionAndHistory() {
+    void topicModeKeepsTopicOnExamAndHistory() {
         when(geminiService.generateQuestions(10, false, List.of(ExamTopic.OVERSEAS_TRAVEL, ExamTopic.SHOPPING))).thenReturn(IntStream.rangeClosed(1, 10)
-                .mapToObj(i -> new GeneratedQuestion("묘사", "Travel question " + i, null))
+                .mapToObj(i -> new GeminiDto.GeneratedQuestion("묘사", "Travel question " + i, null))
                 .toList());
-        when(geminiService.summarize(anyString(), eq(false))).thenReturn(new OverallFeedback("IM2", "좋아요"));
+        when(geminiService.summarize(anyString(), eq(false))).thenReturn(new GeminiDto.OverallFeedback("IM2", "좋아요"));
 
-        ExamStartResponse started = examService.startExam(false, List.of(ExamTopic.OVERSEAS_TRAVEL, ExamTopic.SHOPPING));
+        ExamDto.StartResponse started = examService.startExam(false, List.of(ExamTopic.OVERSEAS_TRAVEL, ExamTopic.SHOPPING));
         assertThat(started.getTopic()).isEqualTo("해외여행, 쇼핑하기");
         assertThat(started.getQuestions().getFirst().getContent()).isEqualTo("Travel question 1");
         assertThat(examService.getUnfinishedExam().getTopic()).isEqualTo("해외여행, 쇼핑하기");
 
-        examService.submitAnswer(started.getSessionId(), started.getQuestions().getFirst().getQuestionId(), wav());
-        SessionFeedbackResponse feedback = examService.completeExam(started.getSessionId());
+        examService.submitAnswer(started.getExamId(), started.getQuestions().getFirst().getQuestionId(), wav());
+        ExamDto.FeedbackResponse feedback = examService.completeExam(started.getExamId());
         assertThat(feedback.getTopic()).isEqualTo("해외여행, 쇼핑하기");
         assertThat(historyService.getHistory())
-                .filteredOn(h -> h.getSessionId().equals(started.getSessionId()))
+                .filteredOn(h -> h.getExamId().equals(started.getExamId()))
                 .singleElement()
                 .satisfies(h -> assertThat(h.getTopic()).isEqualTo("해외여행, 쇼핑하기"));
-        assertThat(examService.getTopics()).extracting(TopicDto::getLabel).contains("독서", "해외여행", "집에서 보내는 휴가");
+        assertThat(examService.getTopics()).extracting(ExamDto.TopicResponse::getLabel).contains("독서", "해외여행", "집에서 보내는 휴가");
     }
 
     @Test
     void normalModeHasNoSampleAnswer() {
-        ExamStartResponse started = examService.startExam(false, null);
+        ExamDto.StartResponse started = examService.startExam(false, null);
         assertThat(started.isBeginnerMode()).isFalse();
         assertThat(started.getQuestions().getFirst().getSampleAnswer()).isNull();
     }
@@ -153,12 +158,12 @@ class ExamFlowTest {
     void failedAnalysisIsRetriedOnComplete() {
         when(geminiService.analyzeAnswer(anyString(), any(), any(), anyString()))
                 .thenThrow(new RuntimeException("boom"))
-                .thenReturn(new AnswerAnalysis("retry ok", "g", "d", null, "i", 50));
+                .thenReturn(new GeminiDto.AnswerAnalysis("retry ok", "g", "d", null, "i", 50));
 
-        ExamStartResponse started = examService.startExam(false, null);
-        examService.submitAnswer(started.getSessionId(), started.getQuestions().getFirst().getQuestionId(), wav());
+        ExamDto.StartResponse started = examService.startExam(false, null);
+        examService.submitAnswer(started.getExamId(), started.getQuestions().getFirst().getQuestionId(), wav());
 
-        SessionFeedbackResponse feedback = examService.completeExam(started.getSessionId());
+        ExamDto.FeedbackResponse feedback = examService.completeExam(started.getExamId());
 
         assertThat(feedback.getAnswers().getFirst().getTranscript()).isEqualTo("retry ok");
         assertThat(feedback.getAnswers().get(1).getAnswerId()).isNull(); // 답하지 않은 문제
@@ -166,12 +171,12 @@ class ExamFlowTest {
 
     @Test
     void answerFeedbackCanBeReadRightAfterUpload() throws InterruptedException {
-        ExamStartResponse started = examService.startExam(false, null);
-        QuestionDto first = started.getQuestions().getFirst();
-        AnswerUploadResponse uploaded = examService.submitAnswer(started.getSessionId(), first.getQuestionId(), wav());
+        ExamDto.StartResponse started = examService.startExam(false, null);
+        QuestionDto.Response first = started.getQuestions().getFirst();
+        AnswerDto.UploadResponse uploaded = examService.submitAnswer(started.getExamId(), first.getQuestionId(), wav());
 
         // 화면처럼 분석이 끝날 때까지 반복 조회
-        AnswerFeedbackDto feedback = examService.getAnswerFeedback(uploaded.getAnswerId());
+        AnswerDto.FeedbackResponse feedback = examService.getAnswerFeedback(uploaded.getAnswerId());
         for (int i = 0; i < 100 && feedback.getStatus().isPending(); i++) {
             Thread.sleep(50);
             feedback = examService.getAnswerFeedback(uploaded.getAnswerId());
@@ -179,7 +184,7 @@ class ExamFlowTest {
 
         assertThat(feedback.getStatus()).isEqualTo(AnswerStatus.DONE);
         assertThat(feedback.getQuestionId()).isEqualTo(first.getQuestionId());
-        assertThat(feedback.getOrderNo()).isEqualTo(1);
+        assertThat(feedback.getOrderNumber()).isEqualTo(1);
         assertThat(feedback.getQuestion()).isEqualTo("Question 1");
         assertThat(feedback.getTranscript()).isEqualTo("I like music.");
         assertThat(feedback.getScore()).isEqualTo(70);
@@ -194,9 +199,9 @@ class ExamFlowTest {
 
     @Test
     void rejectsNonAudioUpload() {
-        ExamStartResponse started = examService.startExam(false, null);
+        ExamDto.StartResponse started = examService.startExam(false, null);
         MockMultipartFile text = new MockMultipartFile("audio", "a.txt", "text/plain", new byte[]{1});
-        assertThatThrownBy(() -> examService.submitAnswer(started.getSessionId(),
+        assertThatThrownBy(() -> examService.submitAnswer(started.getExamId(),
                 started.getQuestions().getFirst().getQuestionId(), text))
                 .isInstanceOf(BadRequestException.class);
     }
@@ -205,14 +210,14 @@ class ExamFlowTest {
     void unfinishedExamCanBeResumedFromNextQuestion() throws InterruptedException {
         assertThat(examService.getUnfinishedExam()).isNull();
 
-        ExamStartResponse started = examService.startExam(false, null);
-        List<QuestionDto> qs = started.getQuestions();
-        examService.submitAnswer(started.getSessionId(), qs.get(0).getQuestionId(), wav());
-        examService.submitAnswer(started.getSessionId(), qs.get(2).getQuestionId(), wav()); // 2번은 건너뜀
-        waitForAnalyses(started.getSessionId());
+        ExamDto.StartResponse started = examService.startExam(false, null);
+        List<QuestionDto.Response> qs = started.getQuestions();
+        examService.submitAnswer(started.getExamId(), qs.get(0).getQuestionId(), wav());
+        examService.submitAnswer(started.getExamId(), qs.get(2).getQuestionId(), wav()); // 2번은 건너뜀
+        waitForAnalyses(started.getExamId());
 
-        UnfinishedExamResponse unfinished = examService.getUnfinishedExam();
-        assertThat(unfinished.getSessionId()).isEqualTo(started.getSessionId());
+        ExamDto.UnfinishedResponse unfinished = examService.getUnfinishedExam();
+        assertThat(unfinished.getExamId()).isEqualTo(started.getExamId());
         assertThat(unfinished.isBeginnerMode()).isFalse();
         assertThat(unfinished.getQuestions()).hasSize(10);
         assertThat(unfinished.getAnsweredCount()).isEqualTo(2);
@@ -229,15 +234,15 @@ class ExamFlowTest {
     @Test
     void deleteUnfinishedExamsRemovesQuestionsAnswersAndAudio() throws InterruptedException {
         // 1회차는 끝까지 마친다
-        ExamStartResponse done = examService.startExam(false, null);
-        examService.submitAnswer(done.getSessionId(), done.getQuestions().getFirst().getQuestionId(), wav());
-        assertThat(examService.completeExam(done.getSessionId()).getRoundNo()).isEqualTo(1);
+        ExamDto.StartResponse done = examService.startExam(false, null);
+        examService.submitAnswer(done.getExamId(), done.getQuestions().getFirst().getQuestionId(), wav());
+        assertThat(examService.completeExam(done.getExamId()).getRoundNumber()).isEqualTo(1);
 
         // 다음 회차는 1번만 녹음하고 나옴
-        ExamStartResponse left = examService.startExam(false, null);
-        AnswerUploadResponse uploaded = examService.submitAnswer(left.getSessionId(),
+        ExamDto.StartResponse left = examService.startExam(false, null);
+        AnswerDto.UploadResponse uploaded = examService.submitAnswer(left.getExamId(),
                 left.getQuestions().getFirst().getQuestionId(), wav());
-        waitForAnalyses(left.getSessionId());
+        waitForAnalyses(left.getExamId());
         String audioKey = answerRepository.findById(uploaded.getAnswerId()).orElseThrow().getAudioKey();
         assertThat(audioStorageService.load(audioKey).exists()).isTrue();
 
@@ -245,26 +250,26 @@ class ExamFlowTest {
         User me = userRepository.findById(SecurityUtil.getCurrentMemberId()).orElseThrow();
         TestLogin.loginAsNewUser(userRepository);
         examService.deleteUnfinishedExams();
-        assertThat(sessionRepository.findById(left.getSessionId())).isPresent();
+        assertThat(examRepository.findById(left.getExamId())).isPresent();
         TestLogin.loginAs(me);
 
         examService.deleteUnfinishedExams();
 
-        assertThat(sessionRepository.findById(left.getSessionId())).isEmpty();
+        assertThat(examRepository.findById(left.getExamId())).isEmpty();
         assertThat(answerRepository.findById(uploaded.getAnswerId())).isEmpty();
         assertThatThrownBy(() -> audioStorageService.load(audioKey)).isInstanceOf(NotFoundException.class);
         assertThat(examService.getUnfinishedExam()).isNull();
         // 끝낸 회차는 남아 있고, 다음에 끝내는 회차는 2회차가 된다
-        assertThat(sessionRepository.findById(done.getSessionId())).isPresent();
-        ExamStartResponse next = examService.startExam(false, null);
-        examService.submitAnswer(next.getSessionId(), next.getQuestions().getFirst().getQuestionId(), wav());
-        assertThat(examService.completeExam(next.getSessionId()).getRoundNo()).isEqualTo(2);
+        assertThat(examRepository.findById(done.getExamId())).isPresent();
+        ExamDto.StartResponse next = examService.startExam(false, null);
+        examService.submitAnswer(next.getExamId(), next.getQuestions().getFirst().getQuestionId(), wav());
+        assertThat(examService.completeExam(next.getExamId()).getRoundNumber()).isEqualTo(2);
     }
 
     // 백그라운드 분석이 끝날 때까지 기다림 (지우는 도중에 분석이 저장하지 않게)
-    private void waitForAnalyses(Long sessionId) throws InterruptedException {
+    private void waitForAnalyses(Long examId) throws InterruptedException {
         for (int i = 0; i < 100; i++) {
-            boolean pending = answerRepository.findAllBySessionId(sessionId).stream()
+            boolean pending = answerRepository.findAllByExamId(examId).stream()
                     .anyMatch(a -> a.getStatus().isPending());
             if (!pending) {
                 return;

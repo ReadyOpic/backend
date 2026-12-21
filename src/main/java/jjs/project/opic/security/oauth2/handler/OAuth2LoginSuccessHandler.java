@@ -2,7 +2,7 @@ package jjs.project.opic.security.oauth2.handler;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jjs.project.opic.dto.TokenResponse;
+import jjs.project.opic.dto.AuthDto;
 import jjs.project.opic.security.jwt.TokenProvider;
 import jjs.project.opic.security.oauth2.CustomOAuth2User;
 import jjs.project.opic.service.AuthService;
@@ -15,10 +15,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
 
-/**
- * 소셜 로그인 성공: JWT를 발급하고 프론트엔드 /login/callback으로 보낸다.
- * 토큰은 URL의 # 뒤(fragment)에 붙인다. fragment는 서버로 전송되지 않아 서버 로그나 Referer에 남지 않는다.
- */
+// 소셜 로그인 성공: JWT를 발급하고 프론트엔드 /login/callback으로 보낸다.
+// 토큰은 URL의 # 뒤(fragment)에 붙인다. fragment는 서버로 전송되지 않아 서버 로그나 Referer에 남지 않는다.
 @Slf4j
 @Component
 public class OAuth2LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
@@ -42,14 +40,14 @@ public class OAuth2LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHan
         Long userId = oAuth2User.getUserId();
         log.info("OAuth2 로그인 성공: userId={}", userId);
 
-        TokenResponse tokenResponse = tokenProvider.generateTokenDto(userId, oAuth2User.getRole());
+        AuthDto.TokenResponse tokenResponse = tokenProvider.generateTokenDto(userId, oAuth2User.getRole());
         authService.updateRefreshToken(userId, tokenResponse.getRefreshToken());  // 로그인할 때마다 Refresh Token 교체
 
         clearAuthenticationAttributes(request);
         getRedirectStrategy().sendRedirect(request, response, makeRedirectUrl(tokenResponse));
     }
 
-    private String makeRedirectUrl(TokenResponse tokenResponse) {
+    private String makeRedirectUrl(AuthDto.TokenResponse tokenResponse) {
         String fragment = UriComponentsBuilder.newInstance()
                 .queryParam("grantType", tokenResponse.getGrantType())
                 .queryParam("accessToken", tokenResponse.getAccessToken())

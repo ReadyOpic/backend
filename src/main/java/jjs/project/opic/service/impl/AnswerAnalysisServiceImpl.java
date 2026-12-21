@@ -1,7 +1,7 @@
 package jjs.project.opic.service.impl;
 
 import jjs.project.opic.domain.Answer;
-import jjs.project.opic.dto.AnswerAnalysis;
+import jjs.project.opic.dto.GeminiDto;
 import jjs.project.opic.exception.NotFoundException;
 import jjs.project.opic.repository.AnswerRepository;
 import jjs.project.opic.service.AnswerAnalysisService;
@@ -44,7 +44,7 @@ public class AnswerAnalysisServiceImpl implements AnswerAnalysisService {
 
         try {
             byte[] audio = audioStorageService.readBytes(audioKey);
-            AnswerAnalysis result = geminiService.analyzeAnswer(
+            GeminiDto.AnswerAnalysis result = geminiService.analyzeAnswer(
                     answer.getQuestion().getContent(), answer.getQuestion().getSampleAnswer(),
                     audio, answer.getContentType());
 

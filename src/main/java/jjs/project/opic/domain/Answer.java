@@ -8,28 +8,31 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
-@Entity
 @Getter
 @NoArgsConstructor
+
+@Table(name = "answer")
+@Entity
 public class Answer extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "answer_id")
     private Long id;
 
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "question_id", unique = true)
     private Question question;
 
-    /** 저장소(로컬 디스크 / S3)의 키. 음성 파일 자체는 DB에 넣지 않는다. */
-    @Column(nullable = false)
+    // 저장소(로컬 디스크 / S3)의 키. 음성 파일 자체는 DB에 넣지 않는다.
+    @Column(name = "audio_key", nullable = false)
     private String audioKey;
 
-    @Column(nullable = false, length = 100)
+    @Column(name = "content_type", nullable = false, length = 100)
     private String contentType;
 
-    @Column(nullable = false)
-    private LocalDateTime recordedAt;
+    @Column(name = "recorded_time", nullable = false)
+    private LocalDateTime recordedTime;  // 녹음 시각
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -38,24 +41,24 @@ public class Answer extends BaseEntity {
     @Column(columnDefinition = "TEXT")
     private String transcript;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(name = "grammar_feedback", columnDefinition = "TEXT")
     private String grammarFeedback;
 
-    /** 발음, 톤, 속도, 유창성 피드백 */
-    @Column(columnDefinition = "TEXT")
+    // 발음, 톤, 속도, 유창성 피드백
+    @Column(name = "delivery_feedback", columnDefinition = "TEXT")
     private String deliveryFeedback;
 
-    /** 초보자 모드: 어디서 끊어 읽고 쉬어야 자연스러운지에 대한 피드백 */
-    @Column(columnDefinition = "TEXT")
+    // 초보자 모드: 어디서 끊어 읽고 쉬어야 자연스러운지에 대한 피드백
+    @Column(name = "pause_feedback", columnDefinition = "TEXT")
     private String pauseFeedback;
 
-    /** 내 답변을 다듬은 모범 답안 */
-    @Column(columnDefinition = "TEXT")
+    // 내 답변을 다듬은 모범 답안
+    @Column(name = "improved_answer", columnDefinition = "TEXT")
     private String improvedAnswer;
 
     private Integer score;
 
-    @Column(length = 500)
+    @Column(name = "error_message", length = 500)
     private String errorMessage;
 
     public static Answer record(Question question, String audioKey, String contentType) {
@@ -65,11 +68,11 @@ public class Answer extends BaseEntity {
         return answer;
     }
 
-    /** 같은 문제를 다시 녹음했을 때: 이전 분석 결과는 버린다. */
+    // 같은 문제를 다시 녹음했을 때: 이전 분석 결과는 버린다.
     public void replaceAudio(String audioKey, String contentType) {
         this.audioKey = audioKey;
         this.contentType = contentType;
-        this.recordedAt = LocalDateTime.now();
+        this.recordedTime = LocalDateTime.now();
         this.status = AnswerStatus.UPLOADED;
         this.transcript = null;
         this.grammarFeedback = null;
@@ -84,8 +87,7 @@ public class Answer extends BaseEntity {
         this.status = AnswerStatus.ANALYZING;
     }
 
-    public void applyAnalysis(String transcript, String grammarFeedback, String deliveryFeedback,
-                              String pauseFeedback, String improvedAnswer, Integer score) {
+    public void applyAnalysis(String transcript, String grammarFeedback, String deliveryFeedback, String pauseFeedback, String improvedAnswer, Integer score) {
         this.transcript = transcript;
         this.grammarFeedback = grammarFeedback;
         this.deliveryFeedback = deliveryFeedback;

@@ -1,6 +1,6 @@
 package jjs.project.opic.response.responseitem;
 
-/** 응답 HTTP 상태 코드 모음 */
+// 응답 HTTP 상태 코드 모음
 public class StatusItem {
 
     public static final int OK = 200;

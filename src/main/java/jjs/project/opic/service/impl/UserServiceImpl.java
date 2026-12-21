@@ -1,7 +1,7 @@
 package jjs.project.opic.service.impl;
 
 import jjs.project.opic.domain.User;
-import jjs.project.opic.dto.UserResponse;
+import jjs.project.opic.dto.UserDto;
 import jjs.project.opic.exception.UnauthorizedException;
 import jjs.project.opic.repository.UserRepository;
 import jjs.project.opic.service.UserService;
@@ -35,7 +35,7 @@ public class UserServiceImpl implements UserService {
     // 내 정보 조회
     @Transactional(readOnly = true)
     @Override
-    public UserResponse getMyInfo() {
-        return new UserResponse(findLoginUser());
+    public UserDto.Response getMyInfo() {
+        return new UserDto.Response(findLoginUser());
     }
 }

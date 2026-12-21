@@ -1,16 +1,15 @@
 package jjs.project.opic.service;
 
-import jjs.project.opic.dto.AudioFileDto;
-import jjs.project.opic.dto.SessionFeedbackResponse;
-import jjs.project.opic.dto.SessionSummaryDto;
+import jjs.project.opic.dto.AnswerDto;
+import jjs.project.opic.dto.ExamDto;
 
 import java.util.List;
 
 public interface HistoryService {
 
-    List<SessionSummaryDto> getHistory();
+    List<ExamDto.SummaryResponse> getHistory();
 
-    SessionFeedbackResponse getSessionDetail(Long sessionId);
+    ExamDto.FeedbackResponse getExamDetail(Long examId);
 
-    AudioFileDto getAudio(Long answerId);
+    AnswerDto.AudioFile getAudio(Long answerId);
 }

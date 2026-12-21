@@ -11,7 +11,7 @@ import java.util.concurrent.Executor;
 @EnableAsync
 public class AsyncConfig {
 
-    /** 답변 분석용 스레드. Gemini 무료 등급의 분당 요청 제한을 넘지 않도록 작게 잡는다. */
+    // 답변 분석용 스레드. Gemini 무료 등급의 분당 요청 제한을 넘지 않도록 작게 잡는다.
     @Bean(name = "analysisExecutor")
     public Executor analysisExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();

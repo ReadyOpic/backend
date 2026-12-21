@@ -7,5 +7,5 @@ import java.util.Optional;
 
 public interface QuestionRepository extends JpaRepository<Question, Long> {
 
-    Optional<Question> findByIdAndSessionId(Long id, Long sessionId);
+    Optional<Question> findByIdAndExamId(Long id, Long examId);
 }

@@ -19,7 +19,7 @@ public enum ResponseCode {
 
     // History 성공 응답
     READ_HISTORY(StatusItem.OK, MessageItem.READ_HISTORY),
-    READ_SESSION(StatusItem.OK, MessageItem.READ_SESSION),
+    READ_EXAM(StatusItem.OK, MessageItem.READ_EXAM),
 
     // Auth / User 성공 응답
     REISSUE_SUCCESS(StatusItem.OK, MessageItem.REISSUE_SUCCESS),

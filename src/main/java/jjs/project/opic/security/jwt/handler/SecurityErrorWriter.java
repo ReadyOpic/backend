@@ -10,7 +10,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 
-/** 시큐리티 필터 단계의 오류(컨트롤러에 닿기 전)도 ResponseData JSON으로 응답한다. */
+// 시큐리티 필터 단계의 오류(컨트롤러에 닿기 전)도 ResponseData JSON으로 응답한다.
 @Component
 @RequiredArgsConstructor
 public class SecurityErrorWriter {

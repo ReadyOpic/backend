@@ -10,7 +10,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.Arrays;
 import java.util.List;
 
-/** CORS 설정. SecurityConfig의 .cors()가 이 Bean을 쓴다. (401 응답에도 CORS 헤더가 붙어야 프론트가 읽을 수 있다) */
+// CORS 설정. SecurityConfig의 .cors()가 이 Bean을 쓴다. (401 응답에도 CORS 헤더가 붙어야 프론트가 읽을 수 있다)
 @Configuration
 public class CorsConfig {
 

@@ -11,7 +11,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import java.util.List;
 import java.util.UUID;
 
-/** 서비스 테스트용: 새 회원을 만들고 JwtFilter가 하는 것처럼 SecurityContext에 로그인 정보를 넣는다. */
+// 서비스 테스트용: 새 회원을 만들고 JwtFilter가 하는 것처럼 SecurityContext에 로그인 정보를 넣는다.
 public class TestLogin {
 
     private TestLogin() {

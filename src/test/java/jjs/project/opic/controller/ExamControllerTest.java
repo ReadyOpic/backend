@@ -1,12 +1,9 @@
 package jjs.project.opic.controller;
 
 import jjs.project.opic.domain.enums.AnswerStatus;
-import jjs.project.opic.dto.AnswerFeedbackDto;
-import jjs.project.opic.dto.AnswerUploadResponse;
-import jjs.project.opic.dto.ExamStartResponse;
+import jjs.project.opic.dto.AnswerDto;
+import jjs.project.opic.dto.ExamDto;
 import jjs.project.opic.dto.QuestionDto;
-import jjs.project.opic.dto.SessionFeedbackResponse;
-import jjs.project.opic.dto.UnfinishedExamResponse;
 import jjs.project.opic.exception.BadRequestException;
 import jjs.project.opic.exception.GeminiException;
 import jjs.project.opic.exception.NotFoundException;
@@ -40,7 +37,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** 시험 API의 HTTP 상태 코드, ResponseData 형태, 오류 응답을 확인한다. 서비스는 mock이라 Gemini를 부르지 않는다. */
+// 시험 API의 HTTP 상태 코드, ResponseData 형태, 오류 응답을 확인한다. 서비스는 mock이라 Gemini를 부르지 않는다.
 @WebMvcTest(ExamController.class)
 @MockitoBean(types = {JpaMetamodelMappingContext.class, // OPicApplication의 @EnableJpaAuditing 때문에 필요
         CustomOAuth2UserService.class, OAuth2LoginSuccessHandler.class, OAuth2LoginFailureHandler.class})
@@ -53,22 +50,22 @@ class ExamControllerTest {
 
     @Test
     void 시작_초보자모드_요청을_서비스에_넘기고_201로_감싼다() throws Exception {
-        when(examService.startExam(true, null)).thenReturn(new ExamStartResponse(1L, true,
-                List.of(new QuestionDto(11L, 1, "묘사", "Q1", "I like it / and I go."))));
+        when(examService.startExam(true, null)).thenReturn(new ExamDto.StartResponse(1L, true,
+                List.of(new QuestionDto.Response(11L, 1, "묘사", "Q1", "I like it / and I go."))));
 
         mockMvc.perform(post("/exams").contentType(MediaType.APPLICATION_JSON).content("{\"beginnerMode\":true}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value(201))
                 .andExpect(jsonPath("$.code").value("CREATED_EXAM"))
                 .andExpect(jsonPath("$.timestamp").isNotEmpty())
-                .andExpect(jsonPath("$.data.sessionId").value(1))
+                .andExpect(jsonPath("$.data.examId").value(1))
                 .andExpect(jsonPath("$.data.beginnerMode").value(true))
                 .andExpect(jsonPath("$.data.questions[0].sampleAnswer").value("I like it / and I go."));
     }
 
     @Test
     void 시작_body가_없으면_일반모드() throws Exception {
-        when(examService.startExam(false, null)).thenReturn(new ExamStartResponse(2L, false, List.of()));
+        when(examService.startExam(false, null)).thenReturn(new ExamDto.StartResponse(2L, false, List.of()));
 
         mockMvc.perform(post("/exams"))
                 .andExpect(status().isCreated())
@@ -99,9 +96,9 @@ class ExamControllerTest {
     @Test
     void 답변_업로드는_202() throws Exception {
         MockMultipartFile audio = new MockMultipartFile("audio", "q1.wav", "audio/wav", new byte[]{1, 2});
-        when(examService.submitAnswer(eq(1L), eq(11L), any())).thenReturn(new AnswerUploadResponse(5L, 11L, AnswerStatus.UPLOADED));
+        when(examService.submitAnswer(eq(1L), eq(11L), any())).thenReturn(new AnswerDto.UploadResponse(5L, 11L, AnswerStatus.UPLOADED));
 
-        mockMvc.perform(multipart("/exams/answer").file(audio).param("sessionId", "1").param("questionId", "11"))
+        mockMvc.perform(multipart("/exams/answer").file(audio).param("examId", "1").param("questionId", "11"))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.code").value("ACCEPTED_ANSWER"))
                 .andExpect(jsonPath("$.data.answerId").value(5))
@@ -112,7 +109,7 @@ class ExamControllerTest {
     void 답변_업로드_파라미터_누락은_400이고_서비스를_부르지_않는다() throws Exception {
         MockMultipartFile audio = new MockMultipartFile("audio", "q1.wav", "audio/wav", new byte[]{1});
 
-        mockMvc.perform(multipart("/exams/answer").file(audio).param("sessionId", "1"))
+        mockMvc.perform(multipart("/exams/answer").file(audio).param("examId", "1"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
         verifyNoInteractions(examService);
@@ -122,7 +119,7 @@ class ExamControllerTest {
     void 답변_업로드_id_형식이_틀리면_400() throws Exception {
         MockMultipartFile audio = new MockMultipartFile("audio", "q1.wav", "audio/wav", new byte[]{1});
 
-        mockMvc.perform(multipart("/exams/answer").file(audio).param("sessionId", "abc").param("questionId", "1"))
+        mockMvc.perform(multipart("/exams/answer").file(audio).param("examId", "abc").param("questionId", "1"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("요청 값의 형식이 올바르지 않습니다."));
     }
@@ -133,15 +130,15 @@ class ExamControllerTest {
         when(examService.submitAnswer(eq(1L), eq(11L), any()))
                 .thenThrow(new BadRequestException("오디오 파일만 업로드할 수 있습니다: text/plain"));
 
-        mockMvc.perform(multipart("/exams/answer").file(audio).param("sessionId", "1").param("questionId", "11"))
+        mockMvc.perform(multipart("/exams/answer").file(audio).param("examId", "1").param("questionId", "11"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("오디오 파일만 업로드할 수 있습니다: text/plain"));
     }
 
     @Test
     void 문제별_피드백은_body의_answerId를_쓴다() throws Exception {
-        when(examService.getAnswerFeedback(5L)).thenReturn(AnswerFeedbackDto.builder()
-                .questionId(11L).orderNo(1).answerId(5L).status(AnswerStatus.DONE)
+        when(examService.getAnswerFeedback(5L)).thenReturn(AnswerDto.FeedbackResponse.builder()
+                .questionId(11L).orderNumber(1).answerId(5L).status(AnswerStatus.DONE)
                 .transcript("I like music.").deliveryFeedback("톤 안정적").score(70).build());
 
         mockMvc.perform(post("/exams/answer/feedback").contentType(MediaType.APPLICATION_JSON).content("{\"answerId\":5}"))
@@ -163,13 +160,13 @@ class ExamControllerTest {
 
     @Test
     void 이어하기_회차가_있으면_시작위치와_함께_준다() throws Exception {
-        when(examService.getUnfinishedExam()).thenReturn(new UnfinishedExamResponse(4L, true,
-                List.of(new QuestionDto(11L, 1, "묘사", "Q1", "I like it.")), 1, 1));
+        when(examService.getUnfinishedExam()).thenReturn(new ExamDto.UnfinishedResponse(4L, true,
+                List.of(new QuestionDto.Response(11L, 1, "묘사", "Q1", "I like it.")), 1, 1));
 
         mockMvc.perform(get("/exams/unfinished"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("READ_UNFINISHED_EXAM"))
-                .andExpect(jsonPath("$.data.sessionId").value(4))
+                .andExpect(jsonPath("$.data.examId").value(4))
                 .andExpect(jsonPath("$.data.beginnerMode").value(true))
                 .andExpect(jsonPath("$.data.answeredCount").value(1))
                 .andExpect(jsonPath("$.data.startIndex").value(1));
@@ -193,14 +190,14 @@ class ExamControllerTest {
     }
 
     @Test
-    void 끝내기는_body의_sessionId를_쓴다() throws Exception {
-        when(examService.completeExam(7L)).thenReturn(SessionFeedbackResponse.builder()
-                .sessionId(7L).roundNo(3).estimatedLevel("IM2").overallFeedback("좋아요").answers(List.of()).build());
+    void 끝내기는_body의_examId를_쓴다() throws Exception {
+        when(examService.completeExam(7L)).thenReturn(ExamDto.FeedbackResponse.builder()
+                .examId(7L).roundNumber(3).estimatedLevel("IM2").overallFeedback("좋아요").answers(List.of()).build());
 
-        mockMvc.perform(post("/exams/complete").contentType(MediaType.APPLICATION_JSON).content("{\"sessionId\":7}"))
+        mockMvc.perform(post("/exams/complete").contentType(MediaType.APPLICATION_JSON).content("{\"examId\":7}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("COMPLETE_EXAM"))
-                .andExpect(jsonPath("$.data.roundNo").value(3))
+                .andExpect(jsonPath("$.data.roundNumber").value(3))
                 .andExpect(jsonPath("$.data.estimatedLevel").value("IM2"));
     }
 
@@ -208,7 +205,7 @@ class ExamControllerTest {
     void 끝내기_없는_회차는_404() throws Exception {
         when(examService.completeExam(99L)).thenThrow(new NotFoundException("회차가 없습니다: 99"));
 
-        mockMvc.perform(post("/exams/complete").contentType(MediaType.APPLICATION_JSON).content("{\"sessionId\":99}"))
+        mockMvc.perform(post("/exams/complete").contentType(MediaType.APPLICATION_JSON).content("{\"examId\":99}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"))
                 .andExpect(jsonPath("$.message").value("회차가 없습니다: 99"));

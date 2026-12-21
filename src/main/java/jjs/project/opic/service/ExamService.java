@@ -1,32 +1,28 @@
 package jjs.project.opic.service;
 
 import jjs.project.opic.domain.enums.ExamTopic;
-import jjs.project.opic.dto.AnswerFeedbackDto;
-import jjs.project.opic.dto.AnswerUploadResponse;
-import jjs.project.opic.dto.ExamStartResponse;
-import jjs.project.opic.dto.SessionFeedbackResponse;
-import jjs.project.opic.dto.TopicDto;
-import jjs.project.opic.dto.UnfinishedExamResponse;
+import jjs.project.opic.dto.AnswerDto;
+import jjs.project.opic.dto.ExamDto;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
 public interface ExamService {
 
-    /** topics가 null이거나 비어 있으면 전체/랜덤 (여러 주제가 섞인 실전 구성) */
-    ExamStartResponse startExam(boolean beginnerMode, List<ExamTopic> topics);
+    // topics가 null이거나 비어 있으면 전체/랜덤 (여러 주제가 섞인 실전 구성)
+    ExamDto.StartResponse startExam(boolean beginnerMode, List<ExamTopic> topics);
 
-    List<TopicDto> getTopics();
+    List<ExamDto.TopicResponse> getTopics();
 
-    AnswerUploadResponse submitAnswer(Long sessionId, Long questionId, MultipartFile audio);
+    AnswerDto.UploadResponse submitAnswer(Long examId, Long questionId, MultipartFile audio);
 
-    SessionFeedbackResponse completeExam(Long sessionId);
+    ExamDto.FeedbackResponse completeExam(Long examId);
 
-    SessionFeedbackResponse getFeedback(Long sessionId);
+    ExamDto.FeedbackResponse getFeedback(Long examId);
 
-    AnswerFeedbackDto getAnswerFeedback(Long answerId);
+    AnswerDto.FeedbackResponse getAnswerFeedback(Long answerId);
 
-    UnfinishedExamResponse getUnfinishedExam();
+    ExamDto.UnfinishedResponse getUnfinishedExam();
 
     void deleteUnfinishedExams();
 }

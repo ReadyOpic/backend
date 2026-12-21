@@ -1,11 +1,10 @@
 package jjs.project.opic.service;
 
-import jjs.project.opic.dto.ReissueRequest;
-import jjs.project.opic.dto.TokenResponse;
+import jjs.project.opic.dto.AuthDto;
 
 public interface AuthService {
 
-    TokenResponse reissue(ReissueRequest reissueRequest);
+    AuthDto.TokenResponse reissue(AuthDto.ReissueRequest reissueRequest);
 
     void logout();
 

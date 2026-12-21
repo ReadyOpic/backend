@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Collections;
 import java.util.Map;
 
-/** 소셜 로그인 성공 직후: 제공자에게 받은 사용자 정보로 회원을 찾거나 새로 만든다. */
+// 소셜 로그인 성공 직후: 제공자에게 받은 사용자 정보로 회원을 찾거나 새로 만든다.
 @Service
 @RequiredArgsConstructor
 public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequest, OAuth2User> {

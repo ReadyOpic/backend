@@ -12,10 +12,8 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * 배포 설정 확인. 테스트용 application.properties가 main 것을 가리므로 파일을 직접 읽는다.
- * (prod 프로필이 application.properties 위에 덮어쓰는 순서를 그대로 흉내 낸다)
- */
+// 배포 설정 확인. 테스트용 application.properties가 main 것을 가리므로 파일을 직접 읽는다.
+// (prod 프로필이 application.properties 위에 덮어쓰는 순서를 그대로 흉내 낸다)
 class DeployPropertiesTest {
 
     private static final String MAIN = "src/main/resources/application.properties";

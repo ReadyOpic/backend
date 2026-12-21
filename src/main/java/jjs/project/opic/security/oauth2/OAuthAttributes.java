@@ -9,7 +9,7 @@ import lombok.Getter;
 
 import java.util.Map;
 
-/** 소셜 종류별로 사용자 정보를 나눠 담는다. 제공자를 늘리면 of()에 분기를 추가한다. */
+// 소셜 종류별로 사용자 정보를 나눠 담는다. 제공자를 늘리면 of()에 분기를 추가한다.
 @Getter
 public class OAuthAttributes {
 

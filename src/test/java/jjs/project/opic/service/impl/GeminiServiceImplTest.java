@@ -6,7 +6,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** API 키가 없으면 네트워크에 나가기 전에 알아보기 쉬운 오류를 낸다. (실제 Gemini는 부르지 않는다) */
+// API 키가 없으면 네트워크에 나가기 전에 알아보기 쉬운 오류를 낸다. (실제 Gemini는 부르지 않는다)
 class GeminiServiceImplTest {
 
     @Test

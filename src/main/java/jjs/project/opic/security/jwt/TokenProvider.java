@@ -7,7 +7,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import jjs.project.opic.domain.enums.Role;
-import jjs.project.opic.dto.TokenResponse;
+import jjs.project.opic.dto.AuthDto;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -24,7 +24,7 @@ import java.util.Collection;
 import java.util.Date;
 import java.util.UUID;
 
-/** JWT 발급, 검증, 인증 객체 생성 */
+// JWT 발급, 검증, 인증 객체 생성
 @Slf4j
 @Component
 public class TokenProvider {
@@ -44,14 +44,14 @@ public class TokenProvider {
     }
 
 
-    /** 로그인 성공: Access + Refresh 토큰을 새로 만든다. */
-    public TokenResponse generateTokenDto(Long userId, Role role) {
+    // 로그인 성공: Access + Refresh 토큰을 새로 만든다.
+    public AuthDto.TokenResponse generateTokenDto(Long userId, Role role) {
         String accessToken = generateAccessToken(userId, role);
         return toTokenResponse(accessToken, generateRefreshToken());
     }
 
-    /** 재발급: Access 토큰만 새로 만들고 Refresh 토큰은 그대로 돌려준다. */
-    public TokenResponse generateAccessTokenByRefreshToken(Long userId, Role role, String refreshToken) {
+    // 재발급: Access 토큰만 새로 만들고 Refresh 토큰은 그대로 돌려준다.
+    public AuthDto.TokenResponse generateAccessTokenByRefreshToken(Long userId, Role role, String refreshToken) {
         String accessToken = generateAccessToken(userId, role);
         return toTokenResponse(accessToken, refreshToken);
     }
@@ -66,10 +66,8 @@ public class TokenProvider {
                 .compact();
     }
 
-    /**
-     * Refresh 토큰에는 만료 시간과 랜덤 id만 담는다. 누구의 토큰인지는 DB(users.refresh_token)와 비교해서 확인한다.
-     * 랜덤 id(jti)가 없으면 같은 초에 만든 토큰끼리 문자열이 똑같아져 서로 구별되지 않는다.
-     */
+    // Refresh 토큰에는 만료 시간과 랜덤 id만 담는다. 누구의 토큰인지는 DB(users.refresh_token)와 비교해서 확인한다.
+    // 랜덤 id(jti)가 없으면 같은 초에 만든 토큰끼리 문자열이 똑같아져 서로 구별되지 않는다.
     public String generateRefreshToken() {
         Date expiresIn = new Date(System.currentTimeMillis() + REFRESH_TOKEN_EXPIRE_TIME);
         return Jwts.builder()
@@ -79,7 +77,7 @@ public class TokenProvider {
                 .compact();
     }
 
-    /** Access 토큰의 userId와 권한으로 Spring Security 인증 객체를 만든다. (만료된 토큰도 서명이 맞으면 읽는다: 재발급용) */
+    // Access 토큰의 userId와 권한으로 Spring Security 인증 객체를 만든다. (만료된 토큰도 서명이 맞으면 읽는다: 재발급용)
     public Authentication getAuthentication(String accessToken) {
         Claims claims = parseClaims(accessToken);
 
@@ -96,7 +94,7 @@ public class TokenProvider {
         return new UsernamePasswordAuthenticationToken(principal, "", authorities);
     }
 
-    /** 서명이 맞고 만료되지 않은 토큰인지 */
+    // 서명이 맞고 만료되지 않은 토큰인지
     public boolean validateToken(String token) {
         try {
             Jwts.parser().verifyWith(key).build().parseSignedClaims(token);
@@ -109,7 +107,7 @@ public class TokenProvider {
         return false;
     }
 
-    /** 서명은 맞는데 만료된 토큰이면 true. 서명이 틀리면 JwtException이 그대로 나간다. */
+    // 서명은 맞는데 만료된 토큰이면 true. 서명이 틀리면 JwtException이 그대로 나간다.
     public boolean isExpiredToken(String token) {
         try {
             Jwts.parser().verifyWith(key).build().parseSignedClaims(token);
@@ -129,8 +127,8 @@ public class TokenProvider {
         }
     }
 
-    private TokenResponse toTokenResponse(String accessToken, String refreshToken) {
-        return TokenResponse.builder()
+    private AuthDto.TokenResponse toTokenResponse(String accessToken, String refreshToken) {
+        return AuthDto.TokenResponse.builder()
                 .grantType(BEARER_TYPE)
                 .accessToken(accessToken)
                 .accessTokenExpiresIn(parseClaims(accessToken).getExpiration().getTime())

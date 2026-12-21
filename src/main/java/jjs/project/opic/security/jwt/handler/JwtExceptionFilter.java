@@ -12,7 +12,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
-/** JwtFilter에서 난 JWT 예외를 401 ResponseData로 바꾼다. (만료: TOKEN_EXPIRED, 그 밖: TOKEN_ERROR) */
+// JwtFilter에서 난 JWT 예외를 401 ResponseData로 바꾼다. (만료: TOKEN_EXPIRED, 그 밖: TOKEN_ERROR)
 @RequiredArgsConstructor
 public class JwtExceptionFilter extends OncePerRequestFilter {
 

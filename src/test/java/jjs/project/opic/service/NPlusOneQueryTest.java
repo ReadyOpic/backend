@@ -2,14 +2,10 @@ package jjs.project.opic.service;
 
 import jakarta.persistence.EntityManagerFactory;
 import jjs.project.opic.domain.enums.AnswerStatus;
-import jjs.project.opic.dto.AnswerAnalysis;
-import jjs.project.opic.dto.AnswerUploadResponse;
-import jjs.project.opic.dto.ExamStartResponse;
-import jjs.project.opic.dto.GeneratedQuestion;
-import jjs.project.opic.dto.OverallFeedback;
+import jjs.project.opic.dto.AnswerDto;
+import jjs.project.opic.dto.ExamDto;
+import jjs.project.opic.dto.GeminiDto;
 import jjs.project.opic.dto.QuestionDto;
-import jjs.project.opic.dto.SessionFeedbackResponse;
-import jjs.project.opic.dto.UnfinishedExamResponse;
 import jjs.project.opic.repository.AnswerRepository;
 import jjs.project.opic.repository.UserRepository;
 import jjs.project.opic.support.TestLogin;
@@ -52,11 +48,11 @@ class NPlusOneQueryTest {
     void setUp() {
         TestLogin.loginAsNewUser(userRepository);
         when(geminiService.generateQuestions(10, false, null)).thenReturn(IntStream.rangeClosed(1, 10)
-                .mapToObj(i -> new GeneratedQuestion("묘사", "Question " + i))
+                .mapToObj(i -> new GeminiDto.GeneratedQuestion("묘사", "Question " + i))
                 .toList());
         when(geminiService.analyzeAnswer(anyString(), any(), any(), anyString()))
-                .thenReturn(new AnswerAnalysis("I like music.", "문법 좋음", "톤 안정적", null, "I really love music.", 70));
-        when(geminiService.summarize(anyString(), eq(false))).thenReturn(new OverallFeedback("IM2", "좋습니다."));
+                .thenReturn(new GeminiDto.AnswerAnalysis("I like music.", "문법 좋음", "톤 안정적", null, "I really love music.", 70));
+        when(geminiService.summarize(anyString(), eq(false))).thenReturn(new GeminiDto.OverallFeedback("IM2", "좋습니다."));
         statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
     }
 
@@ -67,26 +63,26 @@ class NPlusOneQueryTest {
 
     @Test
     void 회차_피드백_조회는_답변_수와_상관없이_SQL_2번() throws InterruptedException {
-        ExamStartResponse started = startAndAnswerAll();
-        examService.completeExam(started.getSessionId());
+        ExamDto.StartResponse started = startAndAnswerAll();
+        examService.completeExam(started.getExamId());
 
-        SessionFeedbackResponse feedback = countQueries("회차 피드백", () -> examService.getFeedback(started.getSessionId()));
+        ExamDto.FeedbackResponse feedback = countQueries("회차 피드백", () -> examService.getFeedback(started.getExamId()));
         long feedbackQueries = lastCount;
-        countQueries("회차 상세", () -> historyService.getSessionDetail(started.getSessionId()));
+        countQueries("회차 상세", () -> historyService.getExamDetail(started.getExamId()));
         long detailQueries = lastCount;
 
         assertThat(feedback.getAnswers()).hasSize(10);
-        assertThat(feedback.getAnswers()).extracting("orderNo").containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+        assertThat(feedback.getAnswers()).extracting("orderNumber").containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
         assertThat(feedbackQueries).isEqualTo(2);  // 회차+문제 1번, 답변+문제 1번
         assertThat(detailQueries).isEqualTo(2);
     }
 
     @Test
     void 답변_하나_피드백_조회는_SQL_1번() throws InterruptedException {
-        ExamStartResponse started = examService.startExam(false, null);
-        AnswerUploadResponse uploaded = examService.submitAnswer(started.getSessionId(),
+        ExamDto.StartResponse started = examService.startExam(false, null);
+        AnswerDto.UploadResponse uploaded = examService.submitAnswer(started.getExamId(),
                 started.getQuestions().getFirst().getQuestionId(), wav());
-        waitForAnalyses(started.getSessionId());
+        waitForAnalyses(started.getExamId());
 
         var dto = countQueries("답변 피드백", () -> examService.getAnswerFeedback(uploaded.getAnswerId()));
 
@@ -96,9 +92,9 @@ class NPlusOneQueryTest {
 
     @Test
     void 이어하기_조회는_SQL_3번() throws InterruptedException {
-        ExamStartResponse started = startAndAnswerAll();
+        ExamDto.StartResponse started = startAndAnswerAll();
 
-        UnfinishedExamResponse unfinished = countQueries("이어하기", examService::getUnfinishedExam);
+        ExamDto.UnfinishedResponse unfinished = countQueries("이어하기", examService::getUnfinishedExam);
 
         assertThat(unfinished.getQuestions()).hasSize(10);
         assertThat(lastCount).isEqualTo(3);  // 회차(limit 1), 문제, 답변+문제
@@ -107,9 +103,9 @@ class NPlusOneQueryTest {
     @Test
     void 새로하기_삭제는_회차_수가_늘어도_조회_SQL이_늘지_않는다() throws InterruptedException {
         for (int i = 0; i < 3; i++) {
-            ExamStartResponse s = examService.startExam(false, null);
-            examService.submitAnswer(s.getSessionId(), s.getQuestions().getFirst().getQuestionId(), wav());
-            waitForAnalyses(s.getSessionId());
+            ExamDto.StartResponse s = examService.startExam(false, null);
+            examService.submitAnswer(s.getExamId(), s.getQuestions().getFirst().getQuestionId(), wav());
+            waitForAnalyses(s.getExamId());
         }
 
         countQueries("새로하기(회차 3개)", () -> {
@@ -125,9 +121,9 @@ class NPlusOneQueryTest {
     @Test
     void 마이페이지_목록은_회차_수와_상관없이_SQL_1번() throws InterruptedException {
         for (int i = 0; i < 3; i++) {
-            ExamStartResponse s = examService.startExam(false, null);
-            examService.submitAnswer(s.getSessionId(), s.getQuestions().getFirst().getQuestionId(), wav());
-            examService.completeExam(s.getSessionId());
+            ExamDto.StartResponse s = examService.startExam(false, null);
+            examService.submitAnswer(s.getExamId(), s.getQuestions().getFirst().getQuestionId(), wav());
+            examService.completeExam(s.getExamId());
         }
 
         var history = countQueries("마이페이지 목록", historyService::getHistory);
@@ -148,20 +144,20 @@ class NPlusOneQueryTest {
         return result;
     }
 
-    private ExamStartResponse startAndAnswerAll() throws InterruptedException {
-        ExamStartResponse started = examService.startExam(false, null);
-        for (QuestionDto q : started.getQuestions()) {
-            examService.submitAnswer(started.getSessionId(), q.getQuestionId(), wav());
+    private ExamDto.StartResponse startAndAnswerAll() throws InterruptedException {
+        ExamDto.StartResponse started = examService.startExam(false, null);
+        for (QuestionDto.Response q : started.getQuestions()) {
+            examService.submitAnswer(started.getExamId(), q.getQuestionId(), wav());
         }
-        waitForAnalyses(started.getSessionId());
+        waitForAnalyses(started.getExamId());
         return started;
     }
 
     // 백그라운드 분석이 끝날 때까지 기다림
-    private void waitForAnalyses(Long sessionId) throws InterruptedException {
+    private void waitForAnalyses(Long examId) throws InterruptedException {
         EnumSet<AnswerStatus> pending = EnumSet.of(AnswerStatus.UPLOADED, AnswerStatus.ANALYZING);
         for (int i = 0; i < 100; i++) {
-            if (answerRepository.countByQuestionSessionIdAndStatusIn(sessionId, pending) == 0) {
+            if (answerRepository.countByQuestionExamIdAndStatusIn(examId, pending) == 0) {
                 return;
             }
             Thread.sleep(50);
