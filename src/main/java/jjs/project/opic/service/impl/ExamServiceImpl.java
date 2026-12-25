@@ -26,6 +26,10 @@ import jjs.project.opic.util.SecurityUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.task.TaskRejectedException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.InvalidMediaTypeException;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,8 +41,10 @@ import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Optional;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
@@ -46,6 +52,8 @@ import java.util.UUID;
 public class ExamServiceImpl implements ExamService {
 
     static final int QUESTION_COUNT = 10;
+    private static final int CONTENT_TYPE_MAX_LENGTH = 100;
+    private static final Pattern LEVEL_PATTERN = Pattern.compile("\\b(NL|NM|NH|IL|IM[1-3]?|IH|AL)\\b", Pattern.CASE_INSENSITIVE);
     private static final Duration ANALYSIS_WAIT_TIMEOUT = Duration.ofMinutes(3);
 
     private final ExamRepository examRepository;
@@ -69,10 +77,11 @@ public class ExamServiceImpl implements ExamService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @Override
     public ExamDto.StartResponse startExam(boolean beginnerMode, List<ExamTopic> topics) {
+        List<ExamTopic> selected = topics == null ? null : topics.stream().filter(Objects::nonNull).toList();
         User user = userService.findLoginUser();  // Gemini 호출 전에 로그인 사용자부터 확인
-        List<GeminiDto.GeneratedQuestion> generated = geminiService.generateQuestions(QUESTION_COUNT, beginnerMode, topics);
+        List<GeminiDto.GeneratedQuestion> generated = geminiService.generateQuestions(QUESTION_COUNT, beginnerMode, selected);
 
-        Exam exam = Exam.start(user, beginnerMode, topics);
+        Exam exam = Exam.start(user, beginnerMode, selected);
         for (int i = 0; i < generated.size(); i++) {
             GeminiDto.GeneratedQuestion q = generated.get(i);
             exam.addQuestion(i + 1, q.getType(), q.getContent(),
@@ -99,7 +108,7 @@ public class ExamServiceImpl implements ExamService {
             throw new BadRequestException("녹음 파일이 비어 있습니다.");
         }
         String contentType = normalizeContentType(audio.getContentType());
-        if (!contentType.startsWith("audio/")) {
+        if (!isAudioType(contentType)) {
             throw new BadRequestException("오디오 파일만 업로드할 수 있습니다: " + contentType);
         }
         Exam exam = findMyExam(examId);
@@ -113,22 +122,11 @@ public class ExamServiceImpl implements ExamService {
                 UUID.randomUUID(), extension(contentType));
         audioStorageService.store(readBytes(audio), key);
 
-        // 같은 문제를 다시 녹음했다면 기존 답변을 덮어씀
-        Optional<Answer> existing = answerRepository.findByQuestionId(questionId);
-        Answer answer;
-        if (existing.isPresent()) {
-            answer = existing.get();
-            String oldKey = answer.getAudioKey();
-            answer.replaceAudio(key, contentType);
-            answer = answerRepository.save(answer);
-            deleteQuietly(oldKey);
-        } else {
-            answer = answerRepository.save(Answer.record(question, key, contentType));
-        }
+        Answer answer = saveAnswer(question, key, contentType);
 
         // 저장이 끝난 뒤에 분석 시작 (트랜잭션이 없어서 위 save가 이미 DB에 반영된 상태)
-        answerAnalysisService.analyzeAsync(answer.getId());
-        return new AnswerDto.UploadResponse(answer.getId(), questionId, AnswerStatus.UPLOADED);
+        startAnalysis(answer);
+        return new AnswerDto.UploadResponse(answer.getId(), questionId, answer.getStatus());
     }
 
     // 시험 종료: 남은 분석을 기다린 뒤 종합 피드백을 만들고 회차 번호를 매김
@@ -144,7 +142,8 @@ public class ExamServiceImpl implements ExamService {
         waitForPendingAnalyses(examId);
         retryFailedAnalyses(examId);
 
-        List<Answer> answers = answerRepository.findAllByExamId(examId);
+        // 재시도 결과는 다른 트랜잭션에서 저장되므로, 이미 읽어 둔 옛 값 대신 새 트랜잭션에서 다시 읽는다
+        List<Answer> answers = tx.execute(status -> answerRepository.findAllByExamId(examId));
         if (answers.stream().noneMatch(a -> a.getStatus() == AnswerStatus.DONE)) {
             throw new BadRequestException("분석이 끝난 답변이 없습니다. 녹음 후 다시 시도해 주세요.");
         }
@@ -202,6 +201,47 @@ public class ExamServiceImpl implements ExamService {
 
     // ========== 유틸성 메소드 ========== //
 
+    // 답변 저장. 같은 문제를 다시 녹음했다면 기존 답변을 덮어씀
+    private Answer saveAnswer(Question question, String key, String contentType) {
+        if (answerRepository.findByQuestionId(question.getId()).isEmpty()) {
+            try {
+                return answerRepository.save(Answer.record(question, key, contentType));
+            } catch (DataIntegrityViolationException e) {
+                log.info("Question {}: 같은 문제의 녹음이 동시에 올라와 덮어씁니다.", question.getId());
+            }
+        }
+        String[] oldKey = new String[1];
+        Answer answer = tx.execute(status -> {
+            Answer existing = answerRepository.findByQuestionIdForUpdate(question.getId())
+                    .orElseThrow(() -> new NotFoundException("답변이 없습니다. 문제: " + question.getId()));
+            oldKey[0] = existing.getAudioKey();
+            existing.replaceAudio(key, contentType);
+            return existing;
+        });
+        deleteQuietly(oldKey[0]);
+        return answer;
+    }
+
+    // 백그라운드 분석 시작. 대기열이 가득 찼으면 실패로 남겨 두고, 끝내기를 누를 때 다시 시도한다.
+    private void startAnalysis(Answer answer) {
+        try {
+            answerAnalysisService.analyzeAsync(answer.getId());
+        } catch (TaskRejectedException e) {
+            log.warn("Answer {}: 분석 대기열이 가득 찼습니다.", answer.getId());
+            answer.failAnalysis("분석 요청이 많아 바로 시작하지 못했습니다.");
+            answerRepository.save(answer);
+        }
+    }
+
+    // "IM2 (Intermediate Mid 2)"처럼 설명이 붙어 와도 등급만 남긴다. 등급을 찾을 수 없으면 null
+    private static String normalizeLevel(String estimatedLevel) {
+        if (estimatedLevel == null) {
+            return null;
+        }
+        Matcher matcher = LEVEL_PATTERN.matcher(estimatedLevel);
+        return matcher.find() ? matcher.group().toUpperCase() : null;
+    }
+
     // 이어하기 정보: 마지막으로 녹음한 문제의 다음 문제부터 시작 (건너뛴 문제는 다시 묻지 않음)
     private ExamDto.UnfinishedResponse toUnfinishedExam(Exam exam) {
         List<Answer> answers = answerRepository.findAllByExamId(exam.getId());
@@ -238,7 +278,7 @@ public class ExamServiceImpl implements ExamService {
                 return;
             }
             int roundNumber = examRepository.findMaxRoundNumberByUserId(userId) + 1;
-            lockedExam.complete(roundNumber, overall.getEstimatedLevel(), overall.getFeedback());
+            lockedExam.complete(roundNumber, normalizeLevel(overall.getEstimatedLevel()), overall.getFeedback());
         });
     }
 
@@ -308,6 +348,16 @@ public class ExamServiceImpl implements ExamService {
         }
         int semicolon = contentType.indexOf(';');
         return (semicolon >= 0 ? contentType.substring(0, semicolon) : contentType).trim().toLowerCase();
+    }
+
+    // 듣기 응답의 Content-Type으로 그대로 쓰므로 형식이 맞는지도 확인
+    private static boolean isAudioType(String contentType) {
+        try {
+            return contentType.length() <= CONTENT_TYPE_MAX_LENGTH
+                    && "audio".equals(MediaType.parseMediaType(contentType).getType());
+        } catch (InvalidMediaTypeException e) {
+            return false;
+        }
     }
 
     // 오디오 타입에 맞는 파일 확장자

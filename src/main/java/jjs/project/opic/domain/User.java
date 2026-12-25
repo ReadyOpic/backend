@@ -27,7 +27,9 @@ public class User extends BaseEntity {
 
     private String nickname;
 
-    @Column(name = "image_url", length = 500)
+    private static final int IMAGE_URL_MAX_LENGTH = 500;
+
+    @Column(name = "image_url", length = IMAGE_URL_MAX_LENGTH)
     private String imageUrl;
 
     @Enumerated(EnumType.STRING)
@@ -51,7 +53,7 @@ public class User extends BaseEntity {
         // 처음 소셜 로그인할 때만 쓰는 빌더 (refreshToken은 로그인 성공 후 따로 저장한다)
         this.email = email;
         this.nickname = nickname;
-        this.imageUrl = imageUrl;
+        this.imageUrl = shortEnough(imageUrl);
         this.socialType = socialType;
         this.socialId = socialId;
         this.role = role;
@@ -62,10 +64,15 @@ public class User extends BaseEntity {
     public void updateProfile(String email, String nickname, String imageUrl) {
         this.email = email;
         this.nickname = nickname;
-        this.imageUrl = imageUrl;
+        this.imageUrl = shortEnough(imageUrl);
     }
 
     public void updateRefreshToken(String refreshToken) {
         this.refreshToken = refreshToken;
+    }
+
+    // 사진 주소가 컬럼보다 길면 저장이 실패해 로그인이 막힌다. 자르면 깨진 주소가 되므로 사진 없이 저장한다.
+    private static String shortEnough(String imageUrl) {
+        return imageUrl != null && imageUrl.length() > IMAGE_URL_MAX_LENGTH ? null : imageUrl;
     }
 }

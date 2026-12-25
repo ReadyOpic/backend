@@ -12,6 +12,8 @@ import jjs.project.opic.service.AudioStorageService;
 import jjs.project.opic.service.GeminiService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Optional;
 
@@ -35,7 +37,8 @@ class AnswerAnalysisServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new AnswerAnalysisServiceImpl(answerRepository, audioStorageService, geminiService);
+        service = new AnswerAnalysisServiceImpl(answerRepository, audioStorageService, geminiService,
+                new TransactionTemplate(mock(PlatformTransactionManager.class)));
         when(audioStorageService.readBytes(any())).thenReturn(new byte[]{1});
     }
 
@@ -128,6 +131,19 @@ class AnswerAnalysisServiceImplTest {
 
         assertThat(reRecorded.getStatus()).isEqualTo(AnswerStatus.UPLOADED);
         verify(answerRepository, never()).save(reRecorded);
+    }
+
+    @Test
+    void 분석_도중_새로_하기로_지워지면_조용히_끝난다() {
+        Question q = question(null);
+        when(answerRepository.findWithQuestionById(1L))
+                .thenReturn(Optional.of(Answer.record(q, "a.wav", "audio/wav")), Optional.empty());
+        when(geminiService.analyzeAnswer(any(), any(), any(), any()))
+                .thenReturn(new GeminiDto.AnswerAnalysis("hi", "g", "d", null, "i", 10));
+
+        service.analyze(1L);
+
+        verify(answerRepository, times(1)).save(any()); // startAnalysis 저장 1번뿐
     }
 
     @Test

@@ -67,7 +67,16 @@ class FeedbackAssembler {
                 .deliveryFeedback(a.getDeliveryFeedback())
                 .pauseFeedback(a.getPauseFeedback())
                 .improvedAnswer(a.getImprovedAnswer())
+                .highlights(toHighlights(a))
                 .score(a.getScore())
                 .build();
+    }
+
+    // 이 기능 전에 분석한 답변은 highlights가 null
+    private static List<AnswerDto.HighlightResponse> toHighlights(Answer a) {
+        if (a.getHighlights() == null) {
+            return List.of();
+        }
+        return a.getHighlights().stream().map(AnswerDto.HighlightResponse::from).toList();
     }
 }

@@ -8,6 +8,7 @@ import jjs.project.opic.dto.QuestionDto;
 import jjs.project.opic.domain.User;
 import jjs.project.opic.domain.enums.AnswerStatus;
 import jjs.project.opic.domain.enums.ExamTopic;
+import jjs.project.opic.domain.enums.HighlightType;
 import jjs.project.opic.dto.*;
 import jjs.project.opic.exception.BadRequestException;
 import jjs.project.opic.exception.NotFoundException;
@@ -94,6 +95,29 @@ class ExamFlowTest {
         // 완료된 회차에는 더 이상 녹음을 올릴 수 없다
         assertThatThrownBy(() -> examService.submitAnswer(started.getExamId(), first.getQuestionId(), wav()))
                 .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void highlightsAreStoredAndShownInFeedbackAndHistory() {
+        when(geminiService.analyzeAnswer(anyString(), any(), any(), anyString()))
+                .thenReturn(new GeminiDto.AnswerAnalysis("Yesterday I go there.", "g", "d", null, "i",
+                        List.of(new GeminiDto.AnswerIssue("go", "Yesterday I go there.", "TENSE", "went", "과거형이에요.")), 60));
+
+        ExamDto.StartResponse started = examService.startExam(false, null);
+        examService.submitAnswer(started.getExamId(), started.getQuestions().getFirst().getQuestionId(), wav());
+        ExamDto.FeedbackResponse feedback = examService.completeExam(started.getExamId());
+        ExamDto.FeedbackResponse detail = historyService.getExamDetail(started.getExamId());
+
+        assertThat(List.of(feedback, detail)).allSatisfy(f -> {
+            assertThat(f.getAnswers().getFirst().getHighlights()).singleElement().satisfies(h -> {
+                assertThat(h.getType()).isEqualTo(HighlightType.TENSE);
+                assertThat(h.getStart()).isEqualTo(12);
+                assertThat(h.getEnd()).isEqualTo(14);
+                assertThat(h.getCorrection()).isEqualTo("went");
+                assertThat(h.getExplanation()).isEqualTo("과거형이에요.");
+            });
+            assertThat(f.getAnswers().get(1).getHighlights()).isEmpty(); // 답하지 않은 문제
+        });
     }
 
     @Test

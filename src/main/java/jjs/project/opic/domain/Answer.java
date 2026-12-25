@@ -2,11 +2,14 @@ package jjs.project.opic.domain;
 
 import jakarta.persistence.*;
 import jjs.project.opic.domain.common.BaseEntity;
+import jjs.project.opic.domain.common.Highlight;
+import jjs.project.opic.domain.common.HighlightListConverter;
 import jjs.project.opic.domain.enums.AnswerStatus;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Getter
 @NoArgsConstructor
@@ -56,6 +59,11 @@ public class Answer extends BaseEntity {
     @Column(name = "improved_answer", columnDefinition = "TEXT")
     private String improvedAnswer;
 
+    // 원문에서 색으로 표시할 부분 (시제 오류, 어색한 표현). 이 기능 전에 분석한 답변과 초보자 모드는 비어 있다.
+    @Convert(converter = HighlightListConverter.class)
+    @Column(columnDefinition = "TEXT")
+    private List<Highlight> highlights;
+
     private Integer score;
 
     @Column(name = "error_message", length = 500)
@@ -79,6 +87,7 @@ public class Answer extends BaseEntity {
         this.deliveryFeedback = null;
         this.pauseFeedback = null;
         this.improvedAnswer = null;
+        this.highlights = null;
         this.score = null;
         this.errorMessage = null;
     }
@@ -87,13 +96,15 @@ public class Answer extends BaseEntity {
         this.status = AnswerStatus.ANALYZING;
     }
 
-    public void applyAnalysis(String transcript, String grammarFeedback, String deliveryFeedback, String pauseFeedback, String improvedAnswer, Integer score) {
+    public void applyAnalysis(String transcript, String grammarFeedback, String deliveryFeedback, String pauseFeedback, String improvedAnswer,
+                              List<Highlight> highlights, Integer score) {
         this.transcript = transcript;
         this.grammarFeedback = grammarFeedback;
         this.deliveryFeedback = deliveryFeedback;
         this.pauseFeedback = pauseFeedback;
         this.improvedAnswer = improvedAnswer;
-        this.score = score;
+        this.highlights = highlights;
+        this.score = score == null ? null : Math.clamp(score, 0, 100);
         this.errorMessage = null;
         this.status = AnswerStatus.DONE;
     }

@@ -25,8 +25,10 @@ public class Question extends BaseEntity {
     @Column(name = "order_number", nullable = false)
     private int orderNumber;
 
+    private static final int TYPE_MAX_LENGTH = 50;
+
     // 자기소개, 묘사, 경험, 롤플레이 등
-    @Column(length = 50)
+    @Column(length = TYPE_MAX_LENGTH)
     private String type;
 
     @Column(nullable = false, columnDefinition = "TEXT")
@@ -39,7 +41,8 @@ public class Question extends BaseEntity {
     Question(Exam exam, int orderNumber, String type, String content, String sampleAnswer) {
         this.exam = exam;
         this.orderNumber = orderNumber;
-        this.type = type;
+        // Gemini가 길게 써 보내도 저장이 실패하지 않게 자른다
+        this.type = type == null ? null : type.substring(0, Math.min(type.length(), TYPE_MAX_LENGTH));
         this.content = content;
         this.sampleAnswer = sampleAnswer;
     }

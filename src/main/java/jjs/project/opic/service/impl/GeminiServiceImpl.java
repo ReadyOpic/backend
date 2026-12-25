@@ -5,6 +5,7 @@ import com.google.genai.errors.ApiException;
 import com.google.genai.types.Content;
 import com.google.genai.types.GenerateContentConfig;
 import com.google.genai.types.GenerateContentResponse;
+import com.google.genai.types.HttpOptions;
 import com.google.genai.types.Part;
 import jakarta.annotation.PreDestroy;
 import jjs.project.opic.domain.enums.ExamTopic;
@@ -28,6 +29,8 @@ import java.util.function.Supplier;
 public class GeminiServiceImpl implements GeminiService {
 
     private static final int MAX_ATTEMPTS = 3;
+    // 라이브러리 기본값은 무제한이라, 응답이 안 오면 분석 스레드(2개)가 영원히 묶인다
+    private static final int TIMEOUT_MS = 100_000;
 
     private final String apiKey;
     private final String model;
@@ -57,12 +60,16 @@ public class GeminiServiceImpl implements GeminiService {
             Pick different topics every time; this is call id %d.
             """;
 
-    // 초보자 모드: 문제마다 따라 읽을 영어 예시 답안도 같이 만듦
+    // 초보자 모드: 문제마다 따라 읽을 영어 예시 답안도 같이 만듦 (교과서 문장이 아니라 실제 말하듯 자연스러운 구어체로)
     private static final String BEGINNER_QUESTION_ADDON = """
 
             Beginner mode: for every question also write "sampleAnswer", an English model answer that a learner will read aloud.
-            - About 130 words (between 120 and 140), simple everyday vocabulary and clear sentences, about 1 minute 10 seconds when read aloud.
-            - Answer the question directly, in the first person, as a friendly intermediate speaker would.
+            - About 130 words (between 120 and 140), about 1 minute 10 seconds when read aloud, in easy words a beginner can say.
+            - Write it the way an ordinary person would actually answer this question out loud, in the first person,
+              about their own life. Plain, simple spoken English: contractions, short sentences, concrete details.
+            - It should not sound like a textbook or an essay (no "Furthermore", "Moreover", "In conclusion" and the like).
+            - It should not sound like someone performing casualness either. Do not add fillers, tag questions or
+              casual catchphrases for effect. A plain, sincere answer is the most natural.
             - Mark natural pause points (phrase breaks) with " / " inside the text, for example:
               "I usually go to the park near my house / and walk for about thirty minutes."
               Put a mark before conjunctions such as and / but / because / so when they join phrases or clauses,
@@ -126,7 +133,8 @@ public class GeminiServiceImpl implements GeminiService {
                 + (beginnerMode ? BEGINNER_QUESTION_ADDON : "");
         GeminiDto.GeneratedQuestionList result = callJson(Content.fromParts(Part.fromText(prompt)),
                 beginnerMode ? BEGINNER_QUESTIONS_SCHEMA : QUESTIONS_SCHEMA, GeminiDto.GeneratedQuestionList.class);
-        if (result.getQuestions() == null || result.getQuestions().size() < count) {
+        if (result.getQuestions() == null || result.getQuestions().size() < count
+                || result.getQuestions().stream().anyMatch(q -> q.getContent() == null || q.getContent().isBlank())) {
             throw new GeminiException("Gemini가 문제를 충분히 만들지 못했습니다.", null);
         }
         List<GeminiDto.GeneratedQuestion> questions = result.getQuestions().subList(0, count);
@@ -160,6 +168,16 @@ public class GeminiServiceImpl implements GeminiService {
             - grammarFeedback (Korean): grammar, vocabulary and sentence-structure mistakes. Quote the original phrase and give the corrected version. Also mention whether the answer actually addressed the question.
             - deliveryFeedback (Korean): voice tone and confidence, intonation, pronunciation of specific words, speaking pace, pauses and fillers, fluency. Be concrete, based on what you hear.
             - improvedAnswer (English): a natural, improved version of the learner's own answer at about IH-AL level, keeping their ideas.
+            - issues: the parts of the transcript to highlight for the learner, in order, at most 10, most important ones only.
+              Return an empty list if there is nothing worth fixing. For each issue:
+              - original: the words exactly as they appear in your transcript, copied character by character.
+                Keep it as short as possible (usually 1-4 words). Quote a whole sentence only when the whole sentence is awkward.
+              - sentence: the full transcript sentence that contains "original", also copied exactly.
+              - type: "TENSE" if the verb tense is wrong (e.g. "go" when talking about yesterday),
+                "AWKWARD" for any other wrong or unnatural word, grammar or sentence.
+              - correction (English): what to say instead of "original", so that it fits in the same place.
+              - explanation (Korean): one short, friendly sentence on why, e.g. "어제 있었던 일이라 과거형으로 말해야 해요."
+              Do not report fillers (um, uh), repeated words, self-corrections or pronunciation here.
             - score: 1-100 for this answer as an OPIc rater would judge it.
             """;
 
@@ -192,6 +210,16 @@ public class GeminiServiceImpl implements GeminiService {
                     "score", Map.of("type", "integer")),
             "required", List.of("transcript", "deliveryFeedback", "pauseFeedback", "score"));
 
+    private static final Map<String, Object> ISSUE_SCHEMA = Map.of(
+            "type", "object",
+            "properties", Map.of(
+                    "original", Map.of("type", "string"),
+                    "sentence", Map.of("type", "string"),
+                    "type", Map.of("type", "string", "enum", List.of("TENSE", "AWKWARD")),
+                    "correction", Map.of("type", "string"),
+                    "explanation", Map.of("type", "string")),
+            "required", List.of("original", "sentence", "type", "correction", "explanation"));
+
     private static final Map<String, Object> ANALYSIS_SCHEMA = Map.of(
             "type", "object",
             "properties", Map.of(
@@ -199,8 +227,9 @@ public class GeminiServiceImpl implements GeminiService {
                     "grammarFeedback", Map.of("type", "string"),
                     "deliveryFeedback", Map.of("type", "string"),
                     "improvedAnswer", Map.of("type", "string"),
+                    "issues", Map.of("type", "array", "items", ISSUE_SCHEMA),
                     "score", Map.of("type", "integer")),
-            "required", List.of("transcript", "grammarFeedback", "deliveryFeedback", "improvedAnswer", "score"));
+            "required", List.of("transcript", "grammarFeedback", "deliveryFeedback", "improvedAnswer", "issues", "score"));
 
     // 녹음 하나를 듣고 받아쓰기, 피드백, 점수 만들기
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -309,7 +338,9 @@ public class GeminiServiceImpl implements GeminiService {
                     if (apiKey == null || apiKey.isBlank()) {
                         throw new GeminiException("GEMINI_API_KEY 환경변수가 설정되지 않았습니다.", null);
                     }
-                    client = Client.builder().apiKey(apiKey).build();
+                    client = Client.builder().apiKey(apiKey)
+                            .httpOptions(HttpOptions.builder().timeout(TIMEOUT_MS).build())
+                            .build();
                 }
             }
         }
