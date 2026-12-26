@@ -61,10 +61,11 @@ public class GeminiServiceImpl implements GeminiService {
             """;
 
     // 초보자 모드: 문제마다 따라 읽을 영어 예시 답안도 같이 만듦 (교과서 문장이 아니라 실제 말하듯 자연스러운 구어체로)
+    // 67번째 줄: 초보자 모드 예답 단어 수 설정.
     private static final String BEGINNER_QUESTION_ADDON = """
 
             Beginner mode: for every question also write "sampleAnswer", an English model answer that a learner will read aloud.
-            - About 130 words (between 120 and 140), about 1 minute 10 seconds when read aloud, in easy words a beginner can say.
+            - About 200 words (between 190 and 210), about 1 minute 30 seconds when read aloud, in easy words a beginner can say. 
             - Write it the way an ordinary person would actually answer this question out loud, in the first person,
               about their own life. Plain, simple spoken English: contractions, short sentences, concrete details.
             - It should not sound like a textbook or an essay (no "Furthermore", "Moreover", "In conclusion" and the like).
