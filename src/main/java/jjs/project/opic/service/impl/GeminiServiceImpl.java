@@ -9,6 +9,7 @@ import com.google.genai.types.HttpOptions;
 import com.google.genai.types.Part;
 import jakarta.annotation.PreDestroy;
 import jjs.project.opic.domain.enums.ExamTopic;
+import jjs.project.opic.domain.enums.HighlightType;
 import jjs.project.opic.dto.GeminiDto;
 import jjs.project.opic.exception.GeminiException;
 import jjs.project.opic.service.GeminiService;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -174,8 +176,13 @@ public class GeminiServiceImpl implements GeminiService {
               - original: the words exactly as they appear in your transcript, copied character by character.
                 Keep it as short as possible (usually 1-4 words). Quote a whole sentence only when the whole sentence is awkward.
               - sentence: the full transcript sentence that contains "original", also copied exactly.
-              - type: "TENSE" if the verb tense is wrong (e.g. "go" when talking about yesterday),
+              - type: exactly one of these three:
+                "TENSE" only if the time of the verb is wrong (e.g. "go" -> "went" when talking about yesterday).
+                "PLURAL" if singular/plural is wrong: noun number (e.g. "two friend" -> "two friends", "many book" -> "many books")
+                or subject-verb agreement (e.g. "she go" -> "she goes", "there is many" -> "there are many").
+                A verb that only needs to agree with its subject is "PLURAL", never "TENSE".
                 "AWKWARD" for any other wrong or unnatural word, grammar or sentence.
+                If one word has both a tense and a singular/plural problem, use "TENSE".
               - correction (English): what to say instead of "original", so that it fits in the same place.
               - explanation (Korean): one short, friendly sentence on why, e.g. "어제 있었던 일이라 과거형으로 말해야 해요."
               Do not report fillers (um, uh), repeated words, self-corrections or pronunciation here.
@@ -216,7 +223,7 @@ public class GeminiServiceImpl implements GeminiService {
             "properties", Map.of(
                     "original", Map.of("type", "string"),
                     "sentence", Map.of("type", "string"),
-                    "type", Map.of("type", "string", "enum", List.of("TENSE", "AWKWARD")),
+                    "type", Map.of("type", "string", "enum", Arrays.stream(HighlightType.values()).map(Enum::name).toList()),
                     "correction", Map.of("type", "string"),
                     "explanation", Map.of("type", "string")),
             "required", List.of("original", "sentence", "type", "correction", "explanation"));

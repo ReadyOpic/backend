@@ -21,6 +21,7 @@ import jjs.project.opic.service.AnswerAnalysisService;
 import jjs.project.opic.service.AudioStorageService;
 import jjs.project.opic.service.ExamService;
 import jjs.project.opic.service.GeminiService;
+import jjs.project.opic.service.MistakeNoteService;
 import jjs.project.opic.service.UserService;
 import jjs.project.opic.util.SecurityUtil;
 import lombok.RequiredArgsConstructor;
@@ -63,6 +64,7 @@ public class ExamServiceImpl implements ExamService {
     private final GeminiService geminiService;
     private final AnswerAnalysisService answerAnalysisService;
     private final FeedbackAssembler feedbackAssembler;
+    private final MistakeNoteService mistakeNoteService;
     private final UserService userService;
     private final UserRepository userRepository;
     private final TransactionTemplate tx;
@@ -266,7 +268,7 @@ public class ExamServiceImpl implements ExamService {
                 .orElseThrow(() -> new NotFoundException("회차가 없습니다: " + examId));
     }
 
-    // 회차 번호를 매기고 회차를 끝냄.
+    // 회차 번호를 매기고 회차를 끝낸 뒤, 틀린 표현을 오답노트에 저장.
     // 같은 사용자의 끝내기 요청이 동시에 와도 번호가 겹치지 않도록 사용자 행을 잠가(SELECT ... FOR UPDATE) 한 줄로 세운다.
     // 잠금을 얻은 뒤 회차를 다시 읽으므로, 같은 회차를 두 번 끝내는 경우도 뒤에 온 요청은 아무것도 하지 않는다.
     private void assignRoundNumber(Long userId, Long examId, GeminiDto.OverallFeedback overall) {
@@ -279,6 +281,7 @@ public class ExamServiceImpl implements ExamService {
             }
             int roundNumber = examRepository.findMaxRoundNumberByUserId(userId) + 1;
             lockedExam.complete(roundNumber, normalizeLevel(overall.getEstimatedLevel()), overall.getFeedback());
+            mistakeNoteService.saveMistakes(lockedExam);
         });
     }
 

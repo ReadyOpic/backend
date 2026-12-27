@@ -17,6 +17,11 @@ public class MessageItem {
     public static final String READ_HISTORY = "SUCCESS - 회차 목록 조회 성공";
     public static final String READ_EXAM = "SUCCESS - 회차 상세 조회 성공";
 
+    // MistakeNote
+    public static final String READ_MISTAKE_NOTES = "SUCCESS - 오답노트 목록 조회 성공";
+    public static final String REVIEW_MISTAKE_NOTE = "SUCCESS - 오답노트 복습 기록 성공";
+    public static final String MEMORIZE_MISTAKE_NOTE = "SUCCESS - 오답노트 외움 처리 성공";
+
     // Auth / User
     public static final String REISSUE_SUCCESS = "SUCCESS - JWT Access Token 재발급 성공";
     public static final String LOGOUT_SUCCESS = "SUCCESS - 로그아웃 성공";

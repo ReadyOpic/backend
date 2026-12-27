@@ -21,6 +21,11 @@ public enum ResponseCode {
     READ_HISTORY(StatusItem.OK, MessageItem.READ_HISTORY),
     READ_EXAM(StatusItem.OK, MessageItem.READ_EXAM),
 
+    // MistakeNote 성공 응답
+    READ_MISTAKE_NOTES(StatusItem.OK, MessageItem.READ_MISTAKE_NOTES),
+    REVIEW_MISTAKE_NOTE(StatusItem.OK, MessageItem.REVIEW_MISTAKE_NOTE),
+    MEMORIZE_MISTAKE_NOTE(StatusItem.OK, MessageItem.MEMORIZE_MISTAKE_NOTE),
+
     // Auth / User 성공 응답
     REISSUE_SUCCESS(StatusItem.OK, MessageItem.REISSUE_SUCCESS),
     LOGOUT_SUCCESS(StatusItem.OK, MessageItem.LOGOUT_SUCCESS),

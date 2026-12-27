@@ -59,7 +59,7 @@ public class Answer extends BaseEntity {
     @Column(name = "improved_answer", columnDefinition = "TEXT")
     private String improvedAnswer;
 
-    // 원문에서 색으로 표시할 부분 (시제 오류, 어색한 표현). 이 기능 전에 분석한 답변과 초보자 모드는 비어 있다.
+    // 원문에서 색으로 표시할 부분 (시제, 단복수, 어색한 표현). 이 기능 전에 분석한 답변과 초보자 모드는 비어 있다.
     @Convert(converter = HighlightListConverter.class)
     @Column(columnDefinition = "TEXT")
     private List<Highlight> highlights;
