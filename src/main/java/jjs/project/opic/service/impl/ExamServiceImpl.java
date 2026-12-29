@@ -152,7 +152,9 @@ public class ExamServiceImpl implements ExamService {
 
         GeminiDto.OverallFeedback overall = geminiService.summarize(buildReport(examId, answers), exam.isBeginnerMode());
 
-        assignRoundNumber(userId, examId, overall);
+        if (assignRoundNumber(userId, examId, overall)) {
+            saveMistakes(userId, examId);
+        }
         return getFeedback(examId);
     }
 
@@ -268,21 +270,36 @@ public class ExamServiceImpl implements ExamService {
                 .orElseThrow(() -> new NotFoundException("회차가 없습니다: " + examId));
     }
 
-    // 회차 번호를 매기고 회차를 끝낸 뒤, 틀린 표현을 오답노트에 저장.
+    // 회차 번호를 매기고 회차를 끝낸다. 이 요청이 끝냈으면 true, 이미 끝난 회차면 false.
     // 같은 사용자의 끝내기 요청이 동시에 와도 번호가 겹치지 않도록 사용자 행을 잠가(SELECT ... FOR UPDATE) 한 줄로 세운다.
     // 잠금을 얻은 뒤 회차를 다시 읽으므로, 같은 회차를 두 번 끝내는 경우도 뒤에 온 요청은 아무것도 하지 않는다.
-    private void assignRoundNumber(Long userId, Long examId, GeminiDto.OverallFeedback overall) {
-        tx.executeWithoutResult(status -> {
+    private boolean assignRoundNumber(Long userId, Long examId, GeminiDto.OverallFeedback overall) {
+        return Boolean.TRUE.equals(tx.execute(status -> {
             userRepository.findByIdForUpdate(userId)
                     .orElseThrow(() -> new NotFoundException("사용자가 없습니다: " + userId));
             Exam lockedExam = examRepository.findByIdForUpdate(examId).orElseThrow();
             if (lockedExam.isCompleted()) {
-                return;
+                return false;
             }
             int roundNumber = examRepository.findMaxRoundNumberByUserId(userId) + 1;
             lockedExam.complete(roundNumber, normalizeLevel(overall.getEstimatedLevel()), overall.getFeedback());
-            mistakeNoteService.saveMistakes(lockedExam);
-        });
+            return true;
+        }));
+    }
+
+    // 끝낸 회차의 틀린 표현을 오답노트에 저장.
+    // 회차 끝내기와 트랜잭션을 나눠서, 오답노트 저장이 실패해도 이미 끝낸 시험과 피드백은 남긴다.
+    // 같은 표현이 동시에 두 번 저장되지 않도록 여기서도 사용자 행을 잠근다.
+    private void saveMistakes(Long userId, Long examId) {
+        try {
+            tx.executeWithoutResult(status -> {
+                userRepository.findByIdForUpdate(userId)
+                        .orElseThrow(() -> new NotFoundException("사용자가 없습니다: " + userId));
+                mistakeNoteService.saveMistakes(examRepository.findById(examId).orElseThrow());
+            });
+        } catch (RuntimeException e) {
+            log.error("Exam {}: 오답노트를 저장하지 못했습니다.", examId, e);
+        }
     }
 
     // 분석이 끝날 때까지 최대 3분 기다림

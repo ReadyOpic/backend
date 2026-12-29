@@ -52,21 +52,35 @@ final class HighlightLocator {
         return new Highlight(type, range[0], range[1], strip(issue.getCorrection()), strip(issue.getExplanation()));
     }
 
-    // 같은 단어가 여러 번 나올 수 있으므로 Gemini가 알려 준 문장 안에서 먼저 찾고, 없으면 전체에서 찾는다.
+    // 같은 단어가 여러 번 나올 수 있으므로 Gemini가 알려 준 문장 안에서 찾는다. 똑같은 문장이 여러 번 나오면 차례로 본다.
+    // 문장을 원문에서 못 찾으면 그 표현이 원문에 한 번만 나올 때만 쓴다. 여러 번이면 맞는 표현을 틀렸다고 표시할 수 있다.
     private static int[] findRange(String transcript, GeminiDto.AnswerIssue issue, List<Highlight> found) {
         Matcher matcher = pattern(issue.getOriginal()).matcher(transcript);
         if (!isBlank(issue.getSentence())) {
             Matcher sentence = pattern(issue.getSentence()).matcher(transcript);
-            if (sentence.find()) {
+            boolean foundInSentence = false;
+            while (sentence.find()) {
                 // 문장 밖의 앞뒤 글자도 보고 단어 경계를 판단한다
                 matcher.region(sentence.start(), sentence.end()).useTransparentBounds(true);
                 if (matcher.find()) {
-                    return firstFree(matcher, found);
+                    foundInSentence = true;
+                    int[] range = firstFree(matcher, found);
+                    if (range != null) {
+                        return range;
+                    }
                 }
-                matcher.reset();
             }
+            if (foundInSentence) {
+                return null; // 문장 안의 자리는 모두 이미 표시했다
+            }
+            matcher.reset();
         }
-        return matcher.find() ? firstFree(matcher, found) : null;
+        if (matcher.results().count() != 1) {
+            return null;
+        }
+        matcher.reset();
+        matcher.find();
+        return firstFree(matcher, found);
     }
 
     // 이미 표시한 자리와 똑같으면 다음에 나오는 같은 표현으로 넘어간다

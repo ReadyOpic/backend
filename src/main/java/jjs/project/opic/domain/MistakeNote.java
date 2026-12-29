@@ -6,11 +6,16 @@ import jjs.project.opic.domain.common.Highlight;
 import jjs.project.opic.domain.enums.HighlightType;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 // 오답노트의 표현 하나. 시험을 끝낼 때 답변의 하이라이트(시제, 단복수, 어색한 표현)로 만든다.
+// @DynamicUpdate: 바뀐 컬럼만 UPDATE한다. 복습 기록과 "외웠어요"가 겹쳐도 서로의 값을 옛 값으로 덮어쓰지 않는다.
 @Getter
 @NoArgsConstructor
 
+@DynamicUpdate
 @Table(name = "mistake_note")
 @Entity
 public class MistakeNote extends BaseEntity {
@@ -29,7 +34,9 @@ public class MistakeNote extends BaseEntity {
     @JoinColumn(name = "question_id")
     private Question question;
 
+    // VARCHAR로 고정한다. MySQL ENUM으로 만들면 유형이 늘어날 때 ddl-auto=update가 컬럼을 고쳐 주지 않는다.
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
     private HighlightType type;
 
