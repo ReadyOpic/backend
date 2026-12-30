@@ -107,4 +107,87 @@ public class GeminiDto {
             this.feedback = feedback;
         }
     }
+
+    // 문장 연습 예문 1개
+    @Getter
+    @NoArgsConstructor(access = AccessLevel.PROTECTED) // JSON 역직렬화용
+    public static class GeneratedSentence {
+
+        private String korean;
+        private String english;
+        private List<String> alternatives; // 같은 단어로 만들 수 있는 자연스러운 다른 어순
+        private List<GeneratedExpression> expressions;
+        private List<GeneratedExpression> prepositions; // expression: in Bundang처럼 전치사가 든 부분
+
+        public GeneratedSentence(String korean, String english, List<String> alternatives,
+                                 List<GeneratedExpression> expressions, List<GeneratedExpression> prepositions) {
+            this.korean = korean;
+            this.english = english;
+            this.alternatives = alternatives;
+            this.expressions = expressions;
+            this.prepositions = prepositions;
+        }
+    }
+
+    // 예문에 나온, 알아두면 좋은 표현 1개 (또는 전치사 설명 1개)
+    @Getter
+    @NoArgsConstructor(access = AccessLevel.PROTECTED) // JSON 역직렬화용
+    public static class GeneratedExpression {
+
+        private String expression;
+        private String meaning;
+        private String explanation;
+
+        public GeneratedExpression(String expression, String meaning, String explanation) {
+            this.expression = expression;
+            this.meaning = meaning;
+            this.explanation = explanation;
+        }
+    }
+
+    // 문장 연습 예문 생성 응답
+    @Getter
+    @NoArgsConstructor(access = AccessLevel.PROTECTED) // JSON 역직렬화용
+    public static class GeneratedSentenceList {
+
+        private List<GeneratedSentence> sentences;
+
+        public GeneratedSentenceList(List<GeneratedSentence> sentences) {
+            this.sentences = sentences;
+        }
+    }
+
+    // 문장 연습 녹음 1개를 단어별로 분석한 결과
+    @Getter
+    @NoArgsConstructor(access = AccessLevel.PROTECTED) // JSON 역직렬화용
+    public static class SentenceAnalysis {
+
+        private String transcript;
+        private List<WordAnalysis> words;
+        private String feedback;
+
+        public SentenceAnalysis(String transcript, List<WordAnalysis> words, String feedback) {
+            this.transcript = transcript;
+            this.words = words;
+            this.feedback = feedback;
+        }
+    }
+
+    // 단어 1개의 분석 결과
+    @Getter
+    @NoArgsConstructor(access = AccessLevel.PROTECTED) // JSON 역직렬화용
+    public static class WordAnalysis {
+
+        private int number;       // 정답 문장에서 몇 번째 단어인지 (1부터)
+        private String status;    // WordStatus 이름
+        private String heard;
+        private String feedback;
+
+        public WordAnalysis(int number, String status, String heard, String feedback) {
+            this.number = number;
+            this.status = status;
+            this.heard = heard;
+            this.feedback = feedback;
+        }
+    }
 }

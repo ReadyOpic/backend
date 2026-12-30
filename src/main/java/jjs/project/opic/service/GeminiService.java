@@ -15,4 +15,10 @@ public interface GeminiService {
     GeminiDto.AnswerAnalysis analyzeAnswer(String question, String sampleAnswer, byte[] audio, String mimeType);
 
     GeminiDto.OverallFeedback summarize(String answersReport, boolean beginnerMode);
+
+    // 문장 연습 예문(한국어 + 정답 영어 문장). recentSentences와 겹치지 않게 만든다.
+    List<GeminiDto.GeneratedSentence> generateSentences(int count, boolean beginnerMode, List<ExamTopic> topics, List<String> recentSentences);
+
+    // 정답 문장의 단어마다 잘 말했는지 녹음을 듣고 판단한다.
+    GeminiDto.SentenceAnalysis analyzeSentence(List<String> words, byte[] audio, String mimeType);
 }

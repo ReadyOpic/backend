@@ -23,22 +23,19 @@ import jjs.project.opic.service.ExamService;
 import jjs.project.opic.service.GeminiService;
 import jjs.project.opic.service.MistakeNoteService;
 import jjs.project.opic.service.UserService;
+import jjs.project.opic.util.AudioFileUtil;
 import jjs.project.opic.util.SecurityUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.InvalidMediaTypeException;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.EnumSet;
 import java.util.List;
@@ -53,7 +50,6 @@ import java.util.regex.Pattern;
 public class ExamServiceImpl implements ExamService {
 
     static final int QUESTION_COUNT = 10;
-    private static final int CONTENT_TYPE_MAX_LENGTH = 100;
     private static final Pattern LEVEL_PATTERN = Pattern.compile("\\b(NL|NM|NH|IL|IM[1-3]?|IH|AL)\\b", Pattern.CASE_INSENSITIVE);
     private static final Duration ANALYSIS_WAIT_TIMEOUT = Duration.ofMinutes(3);
 
@@ -106,13 +102,7 @@ public class ExamServiceImpl implements ExamService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @Override
     public AnswerDto.UploadResponse submitAnswer(Long examId, Long questionId, MultipartFile audio) {
-        if (audio == null || audio.isEmpty()) {
-            throw new BadRequestException("녹음 파일이 비어 있습니다.");
-        }
-        String contentType = normalizeContentType(audio.getContentType());
-        if (!isAudioType(contentType)) {
-            throw new BadRequestException("오디오 파일만 업로드할 수 있습니다: " + contentType);
-        }
+        String contentType = AudioFileUtil.getAudioType(audio);
         Exam exam = findMyExam(examId);
         if (exam.isCompleted()) {
             throw new BadRequestException("이미 끝난 회차입니다.");
@@ -121,8 +111,8 @@ public class ExamServiceImpl implements ExamService {
                 .orElseThrow(() -> new NotFoundException("문제가 없습니다: " + questionId));
 
         String key = "exams/%d/q%02d-%s%s".formatted(examId, question.getOrderNumber(),
-                UUID.randomUUID(), extension(contentType));
-        audioStorageService.store(readBytes(audio), key);
+                UUID.randomUUID(), AudioFileUtil.getExtension(contentType));
+        audioStorageService.store(AudioFileUtil.readBytes(audio), key);
 
         Answer answer = saveAnswer(question, key, contentType);
 
@@ -359,45 +349,6 @@ public class ExamServiceImpl implements ExamService {
             }
         }
         return sb.toString();
-    }
-
-    // "Audio/WebM; codecs=opus" -> "audio/webm"
-    private static String normalizeContentType(String contentType) {
-        if (contentType == null) {
-            return "application/octet-stream";
-        }
-        int semicolon = contentType.indexOf(';');
-        return (semicolon >= 0 ? contentType.substring(0, semicolon) : contentType).trim().toLowerCase();
-    }
-
-    // 듣기 응답의 Content-Type으로 그대로 쓰므로 형식이 맞는지도 확인
-    private static boolean isAudioType(String contentType) {
-        try {
-            return contentType.length() <= CONTENT_TYPE_MAX_LENGTH
-                    && "audio".equals(MediaType.parseMediaType(contentType).getType());
-        } catch (InvalidMediaTypeException e) {
-            return false;
-        }
-    }
-
-    // 오디오 타입에 맞는 파일 확장자
-    private static String extension(String contentType) {
-        return switch (contentType) {
-            case "audio/wav", "audio/x-wav", "audio/wave" -> ".wav";
-            case "audio/webm" -> ".webm";
-            case "audio/ogg" -> ".ogg";
-            case "audio/mpeg", "audio/mp3" -> ".mp3";
-            case "audio/mp4", "audio/aac" -> ".m4a";
-            default -> ".bin";
-        };
-    }
-
-    private static byte[] readBytes(MultipartFile file) {
-        try {
-            return file.getBytes();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 
     private void deleteQuietly(String key) {

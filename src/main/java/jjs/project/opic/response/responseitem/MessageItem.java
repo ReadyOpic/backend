@@ -22,6 +22,12 @@ public class MessageItem {
     public static final String REVIEW_MISTAKE_NOTE = "SUCCESS - 오답노트 복습 기록 성공";
     public static final String MEMORIZE_MISTAKE_NOTE = "SUCCESS - 오답노트 외움 처리 성공";
 
+    // Sentence
+    public static final String CREATED_SENTENCES = "SUCCESS - 문장 연습 예문 생성 성공";
+    public static final String READ_SENTENCE_FEEDBACK = "SUCCESS - 문장 연습 단어별 피드백 생성 성공";
+    public static final String READ_SENTENCE_PRACTICES = "SUCCESS - 문장 연습 목록 조회 성공";
+    public static final String READ_SENTENCE_PRACTICE = "SUCCESS - 문장 연습 상세 조회 성공";
+
     // Auth / User
     public static final String REISSUE_SUCCESS = "SUCCESS - JWT Access Token 재발급 성공";
     public static final String LOGOUT_SUCCESS = "SUCCESS - 로그아웃 성공";

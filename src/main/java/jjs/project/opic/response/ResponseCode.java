@@ -26,6 +26,12 @@ public enum ResponseCode {
     REVIEW_MISTAKE_NOTE(StatusItem.OK, MessageItem.REVIEW_MISTAKE_NOTE),
     MEMORIZE_MISTAKE_NOTE(StatusItem.OK, MessageItem.MEMORIZE_MISTAKE_NOTE),
 
+    // Sentence 성공 응답
+    CREATED_SENTENCES(StatusItem.CREATED, MessageItem.CREATED_SENTENCES),
+    READ_SENTENCE_FEEDBACK(StatusItem.OK, MessageItem.READ_SENTENCE_FEEDBACK),
+    READ_SENTENCE_PRACTICES(StatusItem.OK, MessageItem.READ_SENTENCE_PRACTICES),
+    READ_SENTENCE_PRACTICE(StatusItem.OK, MessageItem.READ_SENTENCE_PRACTICE),
+
     // Auth / User 성공 응답
     REISSUE_SUCCESS(StatusItem.OK, MessageItem.REISSUE_SUCCESS),
     LOGOUT_SUCCESS(StatusItem.OK, MessageItem.LOGOUT_SUCCESS),

@@ -10,6 +10,7 @@ import com.google.genai.types.Part;
 import jakarta.annotation.PreDestroy;
 import jjs.project.opic.domain.enums.ExamTopic;
 import jjs.project.opic.domain.enums.HighlightType;
+import jjs.project.opic.domain.enums.WordStatus;
 import jjs.project.opic.dto.GeminiDto;
 import jjs.project.opic.exception.GeminiException;
 import jjs.project.opic.service.GeminiService;
@@ -24,6 +25,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 // Gemini API 호출 모음. 외부 API만 부르고 DB를 쓰지 않아 트랜잭션 없이(NOT_SUPPORTED) 실행
 @Slf4j
@@ -298,7 +301,148 @@ public class GeminiServiceImpl implements GeminiService {
         return result;
     }
 
+    // ========== 문장 연습 ========== //
+
+    private static final String SENTENCE_PROMPT = """
+            You write speaking-practice sentences for a Korean learner preparing for the OPIc English test.
+            Create %d pairs of one Korean sentence and its English translation about: %s.
+            - korean: one natural, everyday spoken Korean sentence about the speaker's own life,
+              e.g. "우리 집 근처 공원은 산책하기 좋아서 자주 가."
+            - english: what a native speaker would actually say for it, in one sentence of %s,
+              e.g. "I often go to the park near my house because it's nice for walking."
+            - The learner sees only the Korean sentence and puts the shuffled English words in order,
+              so the English must follow the Korean closely.
+            - alternatives: every other word order of "english" that a native speaker would also accept,
+              e.g. when an adverb or a time or place phrase could go somewhere else in the sentence.
+              Use exactly the same words, each the same number of times. Only capitalization and punctuation may change.
+              Each one must be grammatical, sound natural and keep the meaning of the Korean sentence.
+              At most 5, the most natural first. Empty list if "english" is the only natural order.
+            - expressions: all useful expressions that really appear in "english" and are worth remembering for other sentences,
+              such as "be going to ~", "instead of ~", "look forward to ~" or a phrasal verb. Not single easy words or names.
+              Empty list if there is nothing worth learning. For each one:
+              - expression: a reusable pattern, not the words of this sentence. Put "~" wherever other words go,
+                also at the end: "be going to ~" (never just "be going to"), "enjoy ~ing", "from ~ to ~".
+              - meaning (Korean): what it means, short, e.g. "~할 예정이다".
+              - explanation (Korean): one short, friendly sentence on when or how to use it, e.g. "이미 마음먹은 계획을 말할 때 써요."
+            - prepositions: every use of to, for, of, in, at, on, with and the like in "english" that is worth explaining.
+              Do not repeat what "expressions" already covers. Empty list if there is none. For each one:
+              - expression: not a pattern, so never use "~" here. The complete phrase copied exactly from "english", including everything the preposition goes with,
+                e.g. "to see Avengers" or "in Bundang". Never stop in the middle: "from Busan to Seoul", not "from Busan to".
+              - meaning (Korean): what exactly that phrase means here, no more and no less, e.g. "어벤져스를 보러".
+              - explanation (Korean): one short, friendly sentence on why this word is used here, e.g. "왜 가는지 목적을 말할 때는 to 뒤에 동사를 써요."
+                If the phrase has a pair such as from ~ to ~, explain both, e.g. "출발하는 곳은 from, 도착하는 곳은 to로 말해요."
+                Give only well-known grammar or usage. If it is simply a fixed combination, say so
+                (e.g. "이유가 따로 있다기보다 listen to로 짝지어 외우는 표현이에요.") instead of making up a reason.
+            - Use a different situation, tense and sentence pattern for each pair, and start each sentence differently
+              (a person, a place, a thing, "There is", "If", "When I", and so on).
+            - Show the tense with the verb, not with a time expression. At most one of the pairs may contain a time expression
+              such as today, tonight, yesterday, last weekend, tomorrow or these days (오늘, 어제, 지난 주말, 내일, 요즘),
+              and no sentence, Korean or English, may start with one.
+              Good: "친구랑 본 영화가 생각보다 지루했어." / "The movie I watched with my friend was more boring than I expected."
+            - Plain text only: no quotation marks, dashes, slashes, parentheses or emoji, and write numbers as words.
+            %s""";
+
+    private static final String RECENT_SENTENCES_ADDON = """
+            The learner has already practiced these sentences. Do not repeat them, write close variations,
+            or copy the way they start:
+            %s
+            """;
+
+    private static final Map<String, Object> EXPRESSION_SCHEMA = Map.of(
+            "type", "object",
+            "properties", Map.of(
+                    "expression", Map.of("type", "string"),
+                    "meaning", Map.of("type", "string"),
+                    "explanation", Map.of("type", "string")),
+            "required", List.of("expression", "meaning", "explanation"));
+
+    private static final Map<String, Object> SENTENCES_SCHEMA = Map.of(
+            "type", "object",
+            "properties", Map.of(
+                    "sentences", Map.of(
+                            "type", "array",
+                            "items", Map.of(
+                                    "type", "object",
+                                    "properties", Map.of(
+                                            "korean", Map.of("type", "string"),
+                                            "english", Map.of("type", "string"),
+                                            "alternatives", Map.of("type", "array", "items", Map.of("type", "string")),
+                                            "expressions", Map.of("type", "array", "items", EXPRESSION_SCHEMA),
+                                            "prepositions", Map.of("type", "array", "items", EXPRESSION_SCHEMA)),
+                                    "required", List.of("korean", "english", "alternatives", "expressions", "prepositions")))),
+            "required", List.of("sentences"));
+
+    // 문장 연습 예문 만들기 (한국어 + 정답 영어 문장)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Override
+    public List<GeminiDto.GeneratedSentence> generateSentences(int count, boolean beginnerMode, List<ExamTopic> topics, List<String> recentSentences) {
+        List<ExamTopic> selected = topics == null || topics.isEmpty() ? ExamTopic.selectable() : topics;
+        String prompt = SENTENCE_PROMPT.formatted(count,
+                selected.stream().distinct().map(ExamTopic::getPrompt).collect(Collectors.joining("; ")),
+                beginnerMode ? "5 to 8 easy words" : "9 to 15 words",
+                recentSentences.isEmpty() ? "" : RECENT_SENTENCES_ADDON.formatted(String.join("\n", recentSentences)));
+        GeminiDto.GeneratedSentenceList result = callJson(Content.fromParts(Part.fromText(prompt)), SENTENCES_SCHEMA,
+                GeminiDto.GeneratedSentenceList.class);
+        if (result.getSentences() == null || result.getSentences().size() < count
+                || result.getSentences().stream().anyMatch(s -> isBlank(s.getKorean()) || isBlank(s.getEnglish()))) {
+            throw new GeminiException("Gemini가 예문을 충분히 만들지 못했습니다.", null);
+        }
+        return result.getSentences().subList(0, count);
+    }
+
+    private static final String SENTENCE_ANALYSIS_PROMPT = """
+            You are a friendly English pronunciation coach for a Korean learner.
+            The learner was asked to say this sentence. Its words are numbered:
+            %s
+
+            The attached audio is what the learner said. Listen carefully and return:
+            - transcript: exactly what the learner said, in English, even if it differs from the sentence. Empty if the audio is silent or unintelligible.
+            - words: exactly one entry for every numbered word above, in the same order. For each word:
+              - number: the number of the word.
+              - status: "GOOD" if it was said clearly enough to be understood (a Korean accent alone is fine),
+                "PRONUNCIATION" if it was said but a sound or the stress was off,
+                "WRONG" if a different word or form was said in its place (e.g. "go" instead of "going"),
+                "MISSING" if it was not said.
+              - heard: what you actually heard for this word, in English. Empty if it is MISSING.
+              - feedback (Korean): one short, friendly sentence on what to fix and how to say it. Empty if it is GOOD.
+            - feedback (Korean): one or two friendly sentences on the whole sentence, such as intonation, linking or extra words.
+            Judge only what you hear. Do not mark a word GOOD just because it is in the sentence. If the audio is silent, every word is MISSING.
+            """;
+
+    private static final Map<String, Object> SENTENCE_ANALYSIS_SCHEMA = Map.of(
+            "type", "object",
+            "properties", Map.of(
+                    "transcript", Map.of("type", "string"),
+                    "words", Map.of(
+                            "type", "array",
+                            "items", Map.of(
+                                    "type", "object",
+                                    "properties", Map.of(
+                                            "number", Map.of("type", "integer"),
+                                            "status", Map.of("type", "string", "enum", Arrays.stream(WordStatus.values()).map(Enum::name).toList()),
+                                            "heard", Map.of("type", "string"),
+                                            "feedback", Map.of("type", "string")),
+                                    "required", List.of("number", "status", "heard", "feedback"))),
+                    "feedback", Map.of("type", "string")),
+            "required", List.of("transcript", "words", "feedback"));
+
+    // 문장 연습 녹음을 듣고 단어마다 잘 말했는지 판단
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Override
+    public GeminiDto.SentenceAnalysis analyzeSentence(List<String> words, byte[] audio, String mimeType) {
+        String numberedWords = IntStream.range(0, words.size())
+                .mapToObj(i -> (i + 1) + ". " + words.get(i))
+                .collect(Collectors.joining("\n"));
+        Content content = Content.fromParts(
+                Part.fromText(SENTENCE_ANALYSIS_PROMPT.formatted(numberedWords)), Part.fromBytes(audio, mimeType));
+        return callJson(content, SENTENCE_ANALYSIS_SCHEMA, GeminiDto.SentenceAnalysis.class);
+    }
+
     // ========== 유틸성 메소드 ========== //
+
+    private static boolean isBlank(String text) {
+        return text == null || text.isBlank();
+    }
 
     // Gemini를 호출하고 JSON 응답을 type 객체로 바꿈
     private <T> T callJson(Content content, Map<String, Object> schema, Class<T> type) {

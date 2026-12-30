@@ -9,10 +9,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Getter
 @NoArgsConstructor
@@ -72,9 +69,7 @@ public class Exam extends BaseEntity {
         exam.user = user;
         exam.status = Status.IN_PROGRESS;
         exam.beginnerMode = beginnerMode;
-        if (topics != null && !topics.isEmpty()) {
-            exam.topics = topics.stream().distinct().map(ExamTopic::name).collect(Collectors.joining(","));
-        }
+        exam.topics = ExamTopic.joinNames(topics);
         return exam;
     }
 
@@ -91,18 +86,8 @@ public class Exam extends BaseEntity {
     }
 
     // 화면에 보일 주제 이름 (전체/랜덤이면 null)
-    // 나중에 ExamTopic에서 없앤 주제는 건너뛴다. 옛 회차 하나 때문에 마이페이지 전체가 안 열리면 안 되기 때문.
     public String getTopicLabel() {
-        if (topics == null) {
-            return null;
-        }
-        List<String> names = Arrays.asList(topics.split(","));
-        String label = ExamTopic.selectable().stream()
-                .filter(topic -> names.contains(topic.name()))
-                .sorted(Comparator.comparingInt(topic -> names.indexOf(topic.name())))  // 고른 순서대로
-                .map(ExamTopic::getLabel)
-                .collect(Collectors.joining(", "));
-        return label.isEmpty() ? null : label;
+        return ExamTopic.toLabel(topics);
     }
 
     public boolean isCompleted() {
