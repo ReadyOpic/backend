@@ -120,6 +120,16 @@ class MistakeNoteEdgeCaseTest {
                 .satisfies(note -> assertThat(note.getMistakeCount()).isEqualTo(2));
     }
 
+    // Gemini는 같은 표현을 마침표까지 묶어서 줄 때도 있다
+    @Test
+    void 끝의_문장부호만_다르면_같은_표현이다() {
+        takeExam("I have two friend.", new GeminiDto.AnswerIssue("friend", null, "PLURAL", "friends", "복수형"));
+        takeExam("I have two friend.", new GeminiDto.AnswerIssue("friend.", null, "PLURAL", "friends.", "복수형"));
+
+        assertThat(mistakeNoteService.getMistakeNotes(null)).singleElement()
+                .satisfies(note -> assertThat(note.getMistakeCount()).isEqualTo(2));
+    }
+
     @Test
     void 문장부호가_없는_원문과_맨_끝_표현도_저장된다() {
         takeExam("yesterday i go", new GeminiDto.AnswerIssue("go", null, "TENSE", "went", null));

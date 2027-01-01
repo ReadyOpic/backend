@@ -42,7 +42,7 @@ final class HighlightLocator {
             return null;
         }
         HighlightType type = parseType(issue.getType());
-        if (type == null || issue.getOriginal().strip().equals(strip(issue.getCorrection()))) {
+        if (type == null || unifyQuotes(issue.getOriginal()).equals(unifyQuotes(issue.getCorrection()))) {
             return null; // 모르는 종류이거나 고친 게 없음
         }
         int[] range = findRange(transcript, issue, found);
@@ -125,6 +125,11 @@ final class HighlightLocator {
 
     private static boolean isBlank(String text) {
         return text == null || text.isBlank();
+    }
+
+    // 따옴표 모양(' ‘ ’)만 다르면 고친 게 없는 것으로 본다
+    private static String unifyQuotes(String text) {
+        return text == null ? null : text.strip().replaceAll("[‘’]", "'");
     }
 
     private static String strip(String text) {

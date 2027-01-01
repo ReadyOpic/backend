@@ -231,6 +231,19 @@ class SentenceFlowTest {
     }
 
     @Test
+    void 구절에_없는_전치사를_설명하면_빼고_보여_준다() {
+        when(geminiService.generateSentences(anyInt(), anyBoolean(), any(), anyList()))
+                .thenReturn(List.of(new GeminiDto.GeneratedSentence("우리는 주말마다 거실 소파에서 영화를 봐.", "We watch movies on the sofa at home with friends.", List.of(), List.of(), List.of(
+                        new GeminiDto.GeneratedExpression("on the sofa", "소파에서", "공간 안에 있을 때는 in을 써요."),
+                        new GeminiDto.GeneratedExpression("at home", "집에서", "in이 아니라 at home으로 외워요."),
+                        new GeminiDto.GeneratedExpression("with friends", "친구들과", "함께하는 사람을 말할 때 써요.")))));
+
+        SentenceDto.Response sentence = sentenceService.startPractice(false, MOVIES).getFirst();
+
+        assertThat(sentence.getPrepositions()).extracting(SentenceDto.ExpressionResponse::getExpression).containsExactly("at home", "with friends");
+    }
+
+    @Test
     void 다른_어순으로_맞췄으면_그_어순으로_피드백한다() {
         when(geminiService.generateSentences(anyInt(), anyBoolean(), any(), anyList()))
                 .thenReturn(List.of(new GeminiDto.GeneratedSentence("영화 자주 봐.", "Frequently watch movies.", List.of("Watch movies frequently."), null, null)));

@@ -56,6 +56,13 @@ class HighlightLocatorEdgeCaseTest {
                 .satisfies(h -> assertThat(transcript.substring(h.getStart(), h.getEnd())).isEqualTo("go"));
     }
 
+    // Gemini가 원문과 고친 표현의 따옴표 모양을 다르게 주면, 고친 게 없는데도 틀렸다고 표시된다
+    @Test
+    void 고친_표현이_따옴표_모양만_다르면_표시하지_않는다() {
+        assertThat(HighlightLocator.locate("I don't like it.", List.of(
+                new GeminiDto.AnswerIssue("don't", null, "AWKWARD", "don’t", "설명")))).isEmpty();
+    }
+
     private static GeminiDto.AnswerIssue tense(String original, String sentence) {
         return new GeminiDto.AnswerIssue(original, sentence, "TENSE", "fixed", "설명");
     }

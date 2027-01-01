@@ -49,9 +49,13 @@ import java.util.stream.Collectors;
 public class SentenceServiceImpl implements SentenceService {
 
     static final int SENTENCE_COUNT = 5;
-    // 구절이 이 단어로 끝나면 뒤가 잘린 것으로 본다
+    private static final Set<String> PREPOSITIONS = Set.of("to", "for", "of", "in", "at", "on", "with", "from", "by", "about", "into",
+            "after", "before", "during", "until", "over", "under", "near", "around", "through", "without",
+            "since", "between", "among", "against", "across", "along", "behind", "toward", "towards", "within", "than");
+    // 구절이 이 단어로 끝나면 뒤가 잘린 것으로 본다. "walk around"처럼 부사로 끝날 수 있는 around, over 등은 넣지 않는다.
     private static final Set<String> UNFINISHED_ENDINGS = Set.of("to", "for", "of", "in", "at", "on", "with", "from", "by", "about", "into",
-            "a", "an", "the", "my");
+            "during", "until", "without", "between", "among", "than",
+            "a", "an", "the", "my", "our", "your", "their", "its");
 
     private final SentencePracticeRepository sentencePracticeRepository;
     private final SentenceRepository sentenceRepository;
@@ -99,7 +103,9 @@ public class SentenceServiceImpl implements SentenceService {
         audioStorageService.store(audioBytes, key);
         String[] oldKey = new String[1];
         SentenceDto.FeedbackResponse response = tx.execute(status -> {
-            Sentence sentence = findMySentence(sentenceId);
+            // 같은 문장을 동시에 올리면 둘 다 같은 이전 녹음을 읽어 파일이 남으므로 행을 잠근다
+            Sentence sentence = sentenceRepository.findByIdAndUserIdForUpdate(sentenceId, SecurityUtil.getCurrentMemberId())
+                    .orElseThrow(() -> new NotFoundException("예문이 없습니다: " + sentenceId));
             oldKey[0] = sentence.getAudioKey();
             sentence.applyFeedback(key, contentType, analysis.getTranscript(), wordResults, analysis.getFeedback());
             return SentenceDto.FeedbackResponse.from(sentence);
@@ -155,9 +161,9 @@ public class SentenceServiceImpl implements SentenceService {
         }
     }
 
-    // 단어 사이 공백을 하나로 맞추고, "-"처럼 글자가 없는 조각은 뺀다 (조각 맞추기에 쓸 수 없다)
+    // 단어 사이 공백과 따옴표 모양(‘ ’ -> ')을 하나로 맞추고, "-"처럼 글자가 없는 조각은 뺀다 (조각 맞추기에 쓸 수 없다)
     private static String joinWords(String english) {
-        return Arrays.stream(english.strip().split("\\s+"))
+        return Arrays.stream(english.strip().replaceAll("[‘’]", "'").split("\\s+"))
                 .filter(word -> word.chars().anyMatch(Character::isLetterOrDigit))
                 .collect(Collectors.joining(" "));
     }
@@ -168,13 +174,26 @@ public class SentenceServiceImpl implements SentenceService {
                 findAlternatives(english, generated.getAlternatives()), toExpressions(generated.getExpressions()),
                 toExpressions(generated.getPrepositions()).stream()
                         .filter(preposition -> isCompletePhrase(preposition.getExpression(), english))
+                        .filter(SentenceServiceImpl::explainsOwnPreposition)
                         .toList());
     }
 
     // 전치사 설명의 구절이 예문에 그대로 있고, "from Busan to"처럼 중간에 잘리지 않았는지
     private static boolean isCompletePhrase(String phrase, String english) {
         List<String> words = normalizeWords(joinWords(phrase));
-        return Collections.indexOfSubList(normalizeWords(english), words) >= 0 && !UNFINISHED_ENDINGS.contains(words.getLast());
+        return Collections.indexOfSubList(normalizeWords(english), words) >= 0
+                && !UNFINISHED_ENDINGS.contains(words.getLast());
+    }
+
+    // "on the sofa"에 "in을 써요"라고 하는 것처럼, 구절에 없는 전치사만 설명하면 틀린 설명으로 본다
+    private static boolean explainsOwnPreposition(Expression preposition) {
+        if (preposition.getExplanation() == null) {
+            return true;
+        }
+        Set<String> explained = Arrays.stream(preposition.getExplanation().toLowerCase(Locale.ROOT).split("[^a-z]+"))
+                .filter(PREPOSITIONS::contains)
+                .collect(Collectors.toSet());
+        return explained.isEmpty() || normalizeWords(preposition.getExpression()).stream().anyMatch(explained::contains);
     }
 
     // 표현이나 뜻이 빈 것은 뺀다. 덤으로 보여 주는 것이라 하나도 없어도 연습은 그대로 진행한다.
@@ -214,7 +233,7 @@ public class SentenceServiceImpl implements SentenceService {
     private static List<WordResult> toWordResults(List<String> words, List<GeminiDto.WordAnalysis> analyses) {
         Map<Integer, GeminiDto.WordAnalysis> byNumber = new HashMap<>();
         if (analyses != null) {
-            analyses.forEach(analysis -> byNumber.put(analysis.getNumber(), analysis));
+            analyses.stream().filter(Objects::nonNull).forEach(analysis -> byNumber.put(analysis.getNumber(), analysis));
         }
         List<WordResult> results = new ArrayList<>();
         for (int i = 0; i < words.size(); i++) {

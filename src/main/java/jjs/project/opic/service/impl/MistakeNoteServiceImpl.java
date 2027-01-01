@@ -98,7 +98,7 @@ public class MistakeNoteServiceImpl implements MistakeNoteService {
                 .orElseThrow(() -> new NotFoundException("오답노트에 없는 표현입니다: " + mistakeNoteId));
     }
 
-    // 같은 표현인지 비교하는 값. 대소문자, 공백 개수, 따옴표 모양(' ‘ ’) 차이는 무시한다.
+    // 같은 표현인지 비교하는 값. 대소문자, 공백 개수, 따옴표 모양(' ‘ ’), 끝의 문장 부호 차이는 무시한다.
     // go -> went와 go -> goes는 다른 실수이므로 고친 표현까지 같아야 같은 표현으로 본다.
     // 유형은 비교하지 않는다. 예전에 시제로 저장된 단복수 오류도 다시 틀리면 같은 카드에서 유형만 바뀐다.
     private static String key(String original, String correction) {
@@ -106,7 +106,7 @@ public class MistakeNoteServiceImpl implements MistakeNoteService {
     }
 
     private static String normalize(String text) {
-        return text.strip().replaceAll("\\s+", " ").replaceAll("[‘’]", "'").toLowerCase(Locale.ROOT);
+        return text.strip().replaceAll("\\s+", " ").replaceAll("[‘’]", "'").replaceAll("[.,!?;:]+$", "").toLowerCase(Locale.ROOT);
     }
 
     // 원문에서 start ~ end가 들어 있는 문장. 표현이 여러 문장에 걸치면 그 문장들을 모두 담는다.

@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -305,13 +306,26 @@ public class GeminiServiceImpl implements GeminiService {
 
     private static final String SENTENCE_PROMPT = """
             You write speaking-practice sentences for a Korean learner preparing for the OPIc English test.
-            Create %d pairs of one Korean sentence and its English translation about: %s.
-            - korean: one natural, everyday spoken Korean sentence about the speaker's own life,
-              e.g. "우리 집 근처 공원은 산책하기 좋아서 자주 가."
-            - english: what a native speaker would actually say for it, in one sentence of %s,
-              e.g. "I often go to the park near my house because it's nice for walking."
-            - The learner sees only the Korean sentence and puts the shuffled English words in order,
-              so the English must follow the Korean closely.
+            Create %d pairs of one English sentence and its Korean counterpart about: %s.
+            - english: write this first, on its own, not as a translation. Picture a native speaker chatting with a close friend
+              and write down one thing they would really say about their own life, in one sentence of %s.
+              - Keep to that length. To reach it, link two simple ideas the way people do when talking, with because, so, but, when, if or and,
+                such as what happened and why or how it felt. Never pad it with adjectives or extra details.
+              - Use contractions and short, common words, and phrasal verbs where they come naturally.
+              - Do not stack adjectives or pile up details: at most one adjective before a noun, and leave out anything obvious.
+              - Do not start with an "-ing" subject ("Cooking my own dinners daily helps me save money" sounds written).
+                In speech people start with a person, "it", "there" or "if".
+              - Do not say the same thing twice ("time flies fast"), and use the verb natives pair with the noun
+                (people see a show, they do not "watch a musical").
+              - Avoid essay words such as attend, truly, unforgettable, entertaining or daily. Do not force slang or fillers either.
+              - Then say it out loud in your head. If it sounds like a textbook or a translation from Korean, rewrite it.
+            - korean: then put that English sentence into casual Korean, the way a Korean would say it to a close friend.
+              Do not translate word for word, but keep all of its information,
+              because the learner sees only the Korean sentence and puts the shuffled English words in order.
+              e.g. "I often go to the park near my house because it's nice for walking." / "우리 집 근처 공원은 산책하기 좋아서 자주 가."
+            - Vary the vocabulary: use a different main verb and a different key expression in each pair, chosen to fit its situation,
+              and do not fall back on the same few casual phrases. The examples in these instructions only show the tone and format,
+              so do not reuse their wording.
             - alternatives: every other word order of "english" that a native speaker would also accept,
               e.g. when an adverb or a time or place phrase could go somewhere else in the sentence.
               Use exactly the same words, each the same number of times. Only capitalization and punctuation may change.
@@ -321,7 +335,9 @@ public class GeminiServiceImpl implements GeminiService {
               such as "be going to ~", "instead of ~", "look forward to ~" or a phrasal verb. Not single easy words or names.
               Empty list if there is nothing worth learning. For each one:
               - expression: a reusable pattern, not the words of this sentence. Put "~" wherever other words go,
-                also at the end: "be going to ~" (never just "be going to"), "enjoy ~ing", "from ~ to ~".
+                also at the end: "be going to ~" (never just "be going to"), "enjoy ~ing", "help me ~".
+                It must be a set phrase or grammar pattern found in dictionaries and textbooks. Never make one up
+                by blanking out words of the sentence, such as "help ~ save ~".
               - meaning (Korean): what it means, short, e.g. "~할 예정이다".
               - explanation (Korean): one short, friendly sentence on when or how to use it, e.g. "이미 마음먹은 계획을 말할 때 써요."
             - prepositions: every use of to, for, of, in, at, on, with and the like in "english" that is worth explaining.
@@ -329,7 +345,8 @@ public class GeminiServiceImpl implements GeminiService {
               - expression: not a pattern, so never use "~" here. The complete phrase copied exactly from "english", including everything the preposition goes with,
                 e.g. "to see Avengers" or "in Bundang". Never stop in the middle: "from Busan to Seoul", not "from Busan to".
               - meaning (Korean): what exactly that phrase means here, no more and no less, e.g. "어벤져스를 보러".
-              - explanation (Korean): one short, friendly sentence on why this word is used here, e.g. "왜 가는지 목적을 말할 때는 to 뒤에 동사를 써요."
+              - explanation (Korean): one short, friendly sentence on why this preposition is used here. Name the very preposition
+                that is in the phrase (for "on the sofa" explain on, not in), e.g. "왜 가는지 목적을 말할 때는 to 뒤에 동사를 써요."
                 If the phrase has a pair such as from ~ to ~, explain both, e.g. "출발하는 곳은 from, 도착하는 곳은 to로 말해요."
                 Give only well-known grammar or usage. If it is simply a fixed combination, say so
                 (e.g. "이유가 따로 있다기보다 listen to로 짝지어 외우는 표현이에요.") instead of making up a reason.
@@ -344,16 +361,16 @@ public class GeminiServiceImpl implements GeminiService {
 
     private static final String RECENT_SENTENCES_ADDON = """
             The learner has already practiced these sentences. Do not repeat them, write close variations,
-            or copy the way they start:
+            or copy the way they start. Some of them sound stiff, so do not imitate their style either:
             %s
             """;
 
     private static final Map<String, Object> EXPRESSION_SCHEMA = Map.of(
             "type", "object",
-            "properties", Map.of(
-                    "expression", Map.of("type", "string"),
-                    "meaning", Map.of("type", "string"),
-                    "explanation", Map.of("type", "string")),
+            "properties", inOrder(
+                    Map.entry("expression", Map.of("type", "string")),
+                    Map.entry("meaning", Map.of("type", "string")),
+                    Map.entry("explanation", Map.of("type", "string"))),
             "required", List.of("expression", "meaning", "explanation"));
 
     private static final Map<String, Object> SENTENCES_SCHEMA = Map.of(
@@ -363,13 +380,13 @@ public class GeminiServiceImpl implements GeminiService {
                             "type", "array",
                             "items", Map.of(
                                     "type", "object",
-                                    "properties", Map.of(
-                                            "korean", Map.of("type", "string"),
-                                            "english", Map.of("type", "string"),
-                                            "alternatives", Map.of("type", "array", "items", Map.of("type", "string")),
-                                            "expressions", Map.of("type", "array", "items", EXPRESSION_SCHEMA),
-                                            "prepositions", Map.of("type", "array", "items", EXPRESSION_SCHEMA)),
-                                    "required", List.of("korean", "english", "alternatives", "expressions", "prepositions")))),
+                                    "properties", inOrder(
+                                            Map.entry("english", Map.of("type", "string")), // 직역투가 되지 않게 영어부터 쓰게 한다
+                                            Map.entry("korean", Map.of("type", "string")),
+                                            Map.entry("alternatives", Map.of("type", "array", "items", Map.of("type", "string"))),
+                                            Map.entry("expressions", Map.of("type", "array", "items", EXPRESSION_SCHEMA)),
+                                            Map.entry("prepositions", Map.of("type", "array", "items", EXPRESSION_SCHEMA))),
+                                    "required", List.of("english", "korean", "alternatives", "expressions", "prepositions")))),
             "required", List.of("sentences"));
 
     // 문장 연습 예문 만들기 (한국어 + 정답 영어 문장)
@@ -379,12 +396,12 @@ public class GeminiServiceImpl implements GeminiService {
         List<ExamTopic> selected = topics == null || topics.isEmpty() ? ExamTopic.selectable() : topics;
         String prompt = SENTENCE_PROMPT.formatted(count,
                 selected.stream().distinct().map(ExamTopic::getPrompt).collect(Collectors.joining("; ")),
-                beginnerMode ? "5 to 8 easy words" : "9 to 15 words",
+                beginnerMode ? "5 to 8 easy words" : "10 to 15 words",
                 recentSentences.isEmpty() ? "" : RECENT_SENTENCES_ADDON.formatted(String.join("\n", recentSentences)));
         GeminiDto.GeneratedSentenceList result = callJson(Content.fromParts(Part.fromText(prompt)), SENTENCES_SCHEMA,
                 GeminiDto.GeneratedSentenceList.class);
         if (result.getSentences() == null || result.getSentences().size() < count
-                || result.getSentences().stream().anyMatch(s -> isBlank(s.getKorean()) || isBlank(s.getEnglish()))) {
+                || result.getSentences().stream().anyMatch(s -> s == null || isBlank(s.getKorean()) || isBlank(s.getEnglish()))) {
             throw new GeminiException("Gemini가 예문을 충분히 만들지 못했습니다.", null);
         }
         return result.getSentences().subList(0, count);
@@ -439,6 +456,16 @@ public class GeminiServiceImpl implements GeminiService {
     }
 
     // ========== 유틸성 메소드 ========== //
+
+    // Gemini는 스키마에 적힌 순서대로 값을 만든다. Map.of는 순서를 지키지 않아서, 순서가 중요한 곳에 쓴다.
+    @SafeVarargs
+    private static Map<String, Object> inOrder(Map.Entry<String, Object>... properties) {
+        Map<String, Object> ordered = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> property : properties) {
+            ordered.put(property.getKey(), property.getValue());
+        }
+        return ordered;
+    }
 
     private static boolean isBlank(String text) {
         return text == null || text.isBlank();
